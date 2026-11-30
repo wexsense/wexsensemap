@@ -1,6 +1,6 @@
 # Third-party notices
 
-The project's CC0 1.0 dedication covers the original material in WexSense's Minimap. The components listed below retain their own licenses. Their full notices are in [`src/main/resources/META-INF/licenses/`](src/main/resources/META-INF/licenses/) in the source repository and `META-INF/licenses/` in both JARs.
+The original materials of WexSense's Minimap are covered by the project license. The components listed below retain their own licenses. Their full notices are in [`src/main/resources/META-INF/licenses/`](src/main/resources/META-INF/licenses/) in the source repository and `META-INF/licenses/` in both JARs.
 
 ## Shaders
 

@@ -3,6 +3,8 @@ package ru.wexsense.client.render;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -43,9 +45,8 @@ public final class MinimapHud implements AutoCloseable {
                     .build());
     private static final int INK = 0xfff5f5f5;
     private static final int COMPASS_INK = 0xff0b0b0b;
-    // Submit the higher-priority categories last, so their names are on top if two labels overlap.
-    private static final RadarCategory[] CAPTION_ORDER = {RadarCategory.ITEMS, RadarCategory.OTHER,
-            RadarCategory.PEACEFUL, RadarCategory.HOSTILE, RadarCategory.PLAYERS};
+    private static final RadarCategory[] CAPTION_ORDER = {RadarCategory.PLAYERS, RadarCategory.HOSTILE,
+            RadarCategory.PEACEFUL, RadarCategory.OTHER, RadarCategory.ITEMS};
     private static final float HELD_MAP_SPAN = 64f, MIN_HELD_MAP_SPAN = 16f;
     private static final double ZOOM_STEP = Math.log(2) / 3; // Three wheel notches double the magnification.
     private static final double MAX_PAN = 48; // Keep a panned view within the player-centered terrain atlas.
@@ -55,6 +56,7 @@ public final class MinimapHud implements AutoCloseable {
     private final HudMarkers markers = new HudMarkers();
     private final MapMotion motion = new MapMotion();
     private final Anchor[] anchors = new Anchor[HudMarkers.CAPACITY];
+    private final List<CaptionBounds> captionBounds = new ArrayList<>();
     private final WaypointOverlay waypoints = new WaypointOverlay();
     private final BadgeScene mapDistanceScene = new BadgeScene(1);
     private float zoom, heldSpan = HELD_MAP_SPAN, animatedHeldSpan = HELD_MAP_SPAN;
@@ -375,8 +377,8 @@ public final class MinimapHud implements AutoCloseable {
         }
 
         if (limit == markers.fixedCount) return hover;
-        // Keep the full name anchored even when it overlaps another label or the rounded rim.
         gui.nextStratum();
+        captionBounds.clear();
         float baseSize = Math.clamp(markerScale * 12.5f, 10.5f, 15f);
         for (var category : CAPTION_ORDER) {
             float scale = settings.radarStyle(category).nameScale / 100f;
@@ -390,9 +392,11 @@ public final class MinimapHud implements AutoCloseable {
                 if (name.isEmpty()) continue;
                 var label = HudText.measure(client.font, name, size);
                 float left = anchor.x - label.width() * .5f;
-                if (!clip.intersects(left - pad, anchor.y - pad, left + label.width() + pad,
-                        anchor.y + size * 1.3f + pad)) continue;
-                label.drawCaption(gui, client.font, left, anchor.y,
+                var bounds = new CaptionBounds(left - pad, anchor.y - pad, left + label.width() + pad,
+                        anchor.y + size * 1.3f + pad);
+                float shift = reserveCaption(clip, captionBounds, bounds);
+                if (Float.isNaN(shift)) continue;
+                label.drawCaption(gui, client.font, left, anchor.y + shift,
                         settings.captionOpacity, scale, settings.captionOpacity == 100 ? null : captionGlass, clip, guiScale);
             }
         }
@@ -404,6 +408,38 @@ public final class MinimapHud implements AutoCloseable {
     }
 
     record Anchor(float x, float y) { }
+
+    static float reserveCaption(MapClip clip, List<CaptionBounds> occupied, CaptionBounds bounds) {
+        if (!clip.intersects(bounds.left, bounds.top, bounds.right, bounds.bottom)) return Float.NaN;
+        float top = bounds.top;
+        for (var other : occupied) {
+            if (bounds.overlaps(other)) top = Math.max(top, other.bottom + 1);
+        }
+        float shift = top - bounds.top;
+        if (shift == 0) {
+            occupied.add(bounds);
+            return 0;
+        }
+
+        // Keep a displaced name close to its icon and leave room for the whole label.
+        if (shift > bounds.bottom - bounds.top + 1) return Float.NaN;
+        var moved = new CaptionBounds(bounds.left, top, bounds.right, bounds.bottom + shift);
+        float farX = Math.max(Math.abs(moved.left - clip.x()), Math.abs(moved.right - clip.x()));
+        float farY = Math.max(Math.abs(moved.top - clip.y()), Math.abs(moved.bottom - clip.y()));
+        if (!clip.contains(farX, farY)) return Float.NaN;
+        for (var other : occupied) {
+            if (moved.overlaps(other)) return Float.NaN;
+        }
+        occupied.add(moved);
+        return shift;
+    }
+
+    record CaptionBounds(float left, float top, float right, float bottom) {
+        boolean overlaps(CaptionBounds other) {
+            return left < other.right && right > other.left && top < other.bottom && bottom > other.top;
+        }
+    }
+
 
     private static boolean fits(float x, float y, float half, float radius, float padding) {
         // In the first quadrant this is the far corner of the icon's square.

@@ -25,4 +25,4 @@ Right-click a chunk on the world map and select its 3D preview. Drag to rotate, 
 
 ## Credits
 
-The mod’s original work is released under **CC0 1.0**. Third-party notices are bundled in `META-INF/THIRD_PARTY_NOTICES.md`.
+The mod’s original code and assets are **All Rights Reserved**. You may download the mod from official releases, install it, and use it in Minecraft. Third-party notices are bundled in `META-INF/THIRD_PARTY_NOTICES.md`.

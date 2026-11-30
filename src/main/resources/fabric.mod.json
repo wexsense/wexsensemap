@@ -5,7 +5,7 @@
   "name": "WexSense's Minimap",
   "description": "Minimap and fullscreen world map with waypoints, route guidance, entity radar and 3D chunk previews.",
   "authors": ["wexwense"],
-  "license": "CC0-1.0",
+  "license": "LicenseRef-All-Rights-Reserved",
   "icon": "assets/wexsensemap/icon.png",
   "environment": "client",
   "entrypoints": {
