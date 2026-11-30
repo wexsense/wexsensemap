@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "id": "wexsensemap",
+  "version": "${version}",
+  "name": "WexSense's Minimap",
+  "description": "Minimap and fullscreen world map with waypoints, route guidance, entity radar and 3D chunk previews.",
+  "authors": ["wexwense"],
+  "license": "CC0-1.0",
+  "icon": "assets/wexsensemap/icon.png",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["ru.wexsense.client.WexSenseClient"],
+    "modmenu": ["ru.wexsense.client.compat.WexSenseModMenu"]
+  },
+  "mixins": [{"config": "wexsensemap.client.mixins.json", "environment": "client"}],
+  "depends": {
+    "fabricloader": ">=0.18.0",
+    "minecraft": "1.21.11",
+    "java": ">=21",
+    "fabric-api": ">=0.141.6"
+  },
+  "suggests": {"modmenu": "*"},
+  "custom": {
+    "wexsensemap:third_party_notices": "META-INF/THIRD_PARTY_NOTICES.md",
+    "wexsensemap:vendored": {
+      "ReGlass": {"source": "https://github.com/RedxAx/ReGlass", "license": "MIT", "notice": "META-INF/licenses/ReGlass.txt"},
+      "MRE2D": {"source": "https://github.com/sxmurxy0/Minecraft-Render-Enhancer-2D-1.21", "license": "MIT", "notice": "META-INF/licenses/MRE2D.txt"}
+    }
+  }
+}

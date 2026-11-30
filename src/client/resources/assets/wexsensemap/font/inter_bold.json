@@ -1,0 +1,6 @@
+{
+  "providers": [
+    { "type": "ttf", "file": "wexsensemap:inter_bold.ttf", "size": 12, "oversample": 2 },
+    { "type": "reference", "id": "minecraft:default" }
+  ]
+}
