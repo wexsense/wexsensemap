@@ -4,9 +4,13 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.IdentityHashMap;
+import java.util.regex.Pattern;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.locale.Language;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -19,6 +23,7 @@ import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -33,6 +38,7 @@ final class HudMarkers {
     // Half the diagonal of the widest view (176 blocks), plus movement between tick and render.
     private static final int RADAR_LIMIT = 512, COLLECTION_RANGE = 128, MOB_DEPTH_WITHOUT_VISIBILITY_CHECK = 11;
     private static final double SNAP_DISTANCE_SQUARED = 8 * 8;
+    private static final Pattern CAPTION_PREFIX = Pattern.compile("^(?:[\\p{Cf}\\h]*[:：·•\\p{Co}])+[\\p{Cf}\\h]+(?=[\\p{L}\\p{N}])");
     private final IdentityHashMap<Entity, EntityMotion> entityMotion = new IdentityHashMap<>();
     private final EntityMotion[] liveSamples = new EntityMotion[CAPACITY];
     private int radarTick;
@@ -43,6 +49,8 @@ final class HudMarkers {
     final int[] color = new int[CAPACITY];
     final RadarCategory[] category = new RadarCategory[CAPACITY];
     private final Entity[] entities = new Entity[CAPACITY];
+    private final String[] captionTexts = new String[CAPACITY];
+    private Language captionLanguage;
     private final EntityIcons icons = new EntityIcons();
     private final ArrayList<Entity> candidates = new ArrayList<>();
     private Player altitudePlayer;
@@ -59,6 +67,7 @@ final class HudMarkers {
 
     private void clearMarkers() {
         Arrays.fill(entities, 0, count, null);
+        Arrays.fill(captionTexts, fixedCount, count, null);
         Arrays.fill(category, 0, count, null);
         Arrays.fill(liveSamples, fixedCount, count, null);
         Arrays.fill(fixedNames, 0, fixedCount, null);
@@ -122,9 +131,29 @@ final class HudMarkers {
     }
 
     String caption(int index) {
+        Language language = Language.getInstance();
+        if (language != captionLanguage) {
+            Arrays.fill(captionTexts, fixedCount, count, null);
+            captionLanguage = language;
+        }
+        String text = captionTexts[index];
+        if (text != null) return text;
         Entity entity = entities[index];
-        var name = entity instanceof ItemEntity item ? item.getItem().getHoverName() : entity.getName();
-        return plainCaption(name.getString(128));
+        var name = entity instanceof ItemEntity item ? defaultItemName(item.getItem()) : entity.getName();
+        return captionTexts[index] = radarCaption(name.getString(128));
+    }
+
+    private static Component defaultItemName(ItemStack stack) {
+        if (stack.hasNonDefault(DataComponents.ITEM_NAME)) {
+            // Keep data used for names such as potion effects while discarding per-stack name overrides.
+            stack = stack.copy();
+            stack.copyFrom(DataComponents.ITEM_NAME, stack.getPrototype());
+        }
+        return stack.getItemName();
+    }
+
+    static String radarCaption(String text) {
+        return CAPTION_PREFIX.matcher(plainCaption(text)).replaceFirst("");
     }
 
     static String plainCaption(String text) {

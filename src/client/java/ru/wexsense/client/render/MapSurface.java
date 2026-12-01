@@ -5,6 +5,7 @@ import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.textures.FilterMode;
 import com.mojang.blaze3d.textures.GpuSampler;
+import com.mojang.blaze3d.textures.GpuTextureView;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
@@ -68,7 +69,7 @@ final class MapSurface implements AutoCloseable {
                 && !completeAroundView(centerX, centerZ, span, cos, sin) && copyBackdrop(client, x, y, size);
         int packed = glass << 24 | Math.round(radius / size * 510) << 16 | shade << 8 | (blurred ? 1 : 0);
         panel(gui, x, y, size, u, v, cos * halfSpan, sin * halfSpan, packed, blurred);
-        boolean captions = !preview && settings.radar && settings.captionOpacity > 0 && settings.captionOpacity < 100;
+        boolean captions = !preview && settings.radar && settings.captionOpacity < 100;
         boolean markers = settings.markerOpacity > 0 && (settings.markerOpacity < 100
                 || settings.markerDistanceOpacity > 0 && settings.markerDistanceOpacity < 100)
                 && (settings.waypoints || settings.showDeaths(WexSenseClient.worldScope()));
@@ -78,11 +79,18 @@ final class MapSurface implements AutoCloseable {
         }
         // The captions blur the terrain atlas locally, independently of the minimap's world backdrop.
         return new CaptionGlass(captionTextures, x + size * .5f, y + size * .5f, u, v,
-                cos * span / (WIDTH * size), sin * span / (WIDTH * size), shade);
+                cos * span / (WIDTH * size), sin * span / (WIDTH * size), shade,
+                atlas.getTextureView(), terrainSampler);
     }
 
-    record CaptionGlass(TextureSetup textures, float cx, float cy, float u, float v, float c, float s, int shade) {
+    record CaptionGlass(TextureSetup textures, float cx, float cy, float u, float v, float c, float s, int shade,
+                        GpuTextureView terrainView, GpuSampler terrainSampler) {
         HudBadge.Glass asBadgeGlass() { return new HudBadge.Glass(textures, cx, cy, u, v, c, s, -s, c, shade / 255f, null); }
+
+        /** Terrain backdrop plus MSDF atlas for the combined caption pipeline. */
+        TextureSetup textTextures(GpuTextureView msdfView, GpuSampler clamp) {
+            return TextureSetup.doubleTexture(terrainView, terrainSampler, msdfView, clamp);
+        }
     }
 
     private void panel(GuiGraphics gui, int x, int y, int size, float u, float v, float c, float s,

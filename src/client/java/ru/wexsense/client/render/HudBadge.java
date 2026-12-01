@@ -26,6 +26,21 @@ final class HudBadge {
             .withFragmentShader(WexSenseClient.id("core/caption_glass"))
             .withVertexFormat(MapClip.FORMAT, VertexFormat.Mode.QUADS)
             .build());
+    // Nameplates render badge and text as one element; the shader picks the material per quad.
+    static final RenderPipeline CAPTION_SOLID_TEXT = RenderPipelines.register(RenderPipeline.builder(RenderPipelines.GUI_TEXTURED_SNIPPET)
+            .withLocation(WexSenseClient.id("pipeline/caption_solid_text"))
+            .withVertexShader(WexSenseClient.id("core/map_caption"))
+            .withFragmentShader(WexSenseClient.id("core/caption_text"))
+            .withVertexFormat(MapClip.FORMAT, VertexFormat.Mode.QUADS)
+            .build());
+    static final RenderPipeline CAPTION_GLASS_TEXT = RenderPipelines.register(RenderPipeline.builder(RenderPipelines.GUI_TEXTURED_SNIPPET)
+            .withLocation(WexSenseClient.id("pipeline/caption_glass_text"))
+            .withVertexShader(WexSenseClient.id("core/map_caption"))
+            .withFragmentShader(WexSenseClient.id("core/caption_text"))
+            .withVertexFormat(MapClip.FORMAT, VertexFormat.Mode.QUADS)
+            .withSampler("Sampler1")
+            .withShaderDefine("TERRAIN_GLASS")
+            .build());
     private static final RenderPipeline BADGE_TINT = badgePipeline("waypoint_glass_tint", false);
     private static final RenderPipeline BADGE_SCENE = badgePipeline("waypoint_glass_scene", true, "SCENE_GLASS");
     private static final RenderPipeline BADGE_TERRAIN = badgePipeline("waypoint_glass_terrain", true, "TERRAIN_GLASS");
@@ -124,6 +139,7 @@ final class HudBadge {
         }
     }
 
+    /** Fallback for captions without atlas glyphs: the badge alone, with the text drawn separately. */
     static void caption(GuiGraphics gui, float x, float y, float width, float height, int opacity,
                         MapSurface.CaptionGlass glass, MapClip clip) {
         if (opacity == 0) return;
@@ -134,9 +150,9 @@ final class HudBadge {
         var bounds = new ScreenRectangle(left, top, (int) Math.ceil(x + width + 1) - left,
                 (int) Math.ceil(y + height + 1) - top).transformMaxBounds(pose);
         if (scissor != null) bounds = bounds.intersection(scissor);
-        // For textured captions, the red channel stores the terrain shade and green stores the neutral tint.
+        // Textured captions use red for the terrain shade and green for the neutral tint.
         int rgb = LIQUID_TINT_COLOR & 0xffffff;
-        if (glass != null) rgb = glass.shade() << 16 | (rgb & 0xffff);
+        if (glass != null) rgb = glass.shade() << 16 | (rgb & 0xff00);
         int params = alpha << 24 | rgb;
         if (bounds != null) gui.guiRenderState.submitGuiElement(new CaptionBadge(glass, clip, pose,
                 x, y, width, height, params, scissor, bounds));

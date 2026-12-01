@@ -20,11 +20,12 @@ void main() {
     float dist = rdist((panelUv - 0.5) * 2.0 * outerHalf, halfSize, vec4(radius));
     float edge = max(0.001, 0.5 * fwidth(dist));
     float coverage = (1.0 - smoothstep(-edge, edge, dist)) * mapClipCoverage();
-    vec2 texel = vec2(length(dFdx(terrainUv)));
+    vec2 dx = dFdx(terrainUv), dy = dFdy(terrainUv);
     if (coverage == 0.0) discard;
 
-    vec4 scene = blurBackdrop(Sampler0, terrainUv, texel);
+    vec3 tint = vec3(panelParams.g);
+    vec4 scene = blurBackdrop(Sampler0, terrainUv, vec2(length(dx), length(dy)));
     scene.rgb *= panelParams.r;
-    vec4 glass = hudCaptionGlass(vec4(vec3(panelParams.g), panelParams.a), dist, panelUv.y, scene);
+    vec4 glass = hudCaptionGlass(vec4(tint, panelParams.a), dist, panelUv.y, scene);
     fragColor = vec4(glass.rgb, glass.a * coverage) * ColorModulator;
 }

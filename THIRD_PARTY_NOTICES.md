@@ -15,6 +15,7 @@ The original materials of WexSense's Minimap are covered by the project license.
 - **Inter 4.1** by The Inter Project Authors (copyright © 2016), SIL Open Font License 1.1 (`Inter.txt`). The mod includes `inter_regular.ttf` and `inter_bold.ttf`. [Inter 4.1 release](https://github.com/rsms/inter/releases/tag/v4.1)
 - **IBM Plex Sans** by IBM Corp. (copyright © 2017, Reserved Font Name “Plex”), SIL Open Font License 1.1 (`IBM-Plex-Sans.txt`). Four Cyrillic glyphs from the font are included in the atlas. [IBM Plex source revision](https://github.com/IBM/plex/tree/2e90fe366fdc27c12682db13e5aa20ded3d90908)
 - **HUD atlas** (`inter_hud.png` and `inter_hud.json`) combines Inter SemiBold with four IBM Plex Sans fallback glyphs. It was generated with Viktor Chlumsky's MIT-licensed msdf-atlas-gen 1.4 at 48 pixels per em and distance range 4. The image and metrics are distributed under the fonts' SIL Open Font License 1.1. [msdf-atlas-gen 1.4](https://github.com/Chlumsky/msdf-atlas-gen/tree/v1.4)
+- **Radar atlas** (`inter_radar_bold.png` and `inter_radar_bold.json`) uses the bundled Inter Bold font and the same four IBM Plex Sans fallback glyphs, with the same generator, scale, distance range, and licenses as the HUD atlas.
 
 ## Icons
 

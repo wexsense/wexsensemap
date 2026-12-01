@@ -21,6 +21,7 @@ import ru.wexsense.client.WexSenseClient;
 import ru.wexsense.client.config.ConfigStore.DeathMark;
 import ru.wexsense.client.config.ConfigStore.MapView;
 import ru.wexsense.client.config.ConfigStore.Marker;
+import ru.wexsense.client.config.ConfigStore.PlayerMarker;
 import ru.wexsense.client.config.ConfigStore.Settings;
 import ru.wexsense.client.config.ConfigStore.Waypoint;
 import ru.wexsense.client.config.MarkerDoubleClick;
@@ -349,10 +350,11 @@ public final class WorldMapScreen extends Screen {
             gui.nextStratum();
             renderer.marker(gui, hovered, v.screenX(hovered.x + .5), v.screenY(hovered.z + .5), side, s.markerOpacity, true);
         }
-        if (activeTerrain) {
+        if (activeTerrain && s.worldMapPlayer && s.playerMarker != PlayerMarker.OFF) {
             var player = minecraft.player.getPosition(delta);
             float x = v.screenX(player.x), y = v.screenY(player.z);
-            if (s.worldMapPlayer && x >= 0 && x < v.width() && y >= 0 && y < v.height()) {
+            if (x >= 0 && x < v.width() && y >= 0 && y < v.height()) {
+                gui.nextStratum();
                 renderer.player(gui, x, y, 1.45f * ui, s, delta);
             }
         }

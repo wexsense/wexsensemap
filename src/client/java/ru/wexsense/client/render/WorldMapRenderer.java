@@ -55,6 +55,7 @@ public final class WorldMapRenderer implements AutoCloseable {
     private Viewport glassArea;
     private PageWindow visibleWindow;
     private List<Page> visiblePages = List.of();
+    private final List<HudText.RadarCaption> radarCaptions = new ArrayList<>();
     private final int[] glassColumn = new int[GLASS_MAX_SIDE], glassTexelX = new int[GLASS_MAX_SIDE];
 
     private record Layer(int stride, Integer y) { }
@@ -456,6 +457,8 @@ public final class WorldMapRenderer implements AutoCloseable {
     public void radar(GuiGraphics gui, Viewport area, float scale, float delta, Settings settings) {
         if (!settings.radar) return;
         var markers = WexSenseClient.hud().markers();
+        radarCaptions.clear();
+        float baseSize = Math.clamp(scale * 12.5f, 10.5f, 15f);
         for (int i = markers.count - 1; i >= markers.fixedCount; i--) {
             float x = area.screenX(markers.x(i, delta)), y = area.screenY(markers.z(i, delta));
             if (x < -30 || x > area.width + 30 || y < -40 || y > area.height + 30 || !markers.isVisible(client, i)) continue;
@@ -463,12 +466,24 @@ public final class WorldMapRenderer implements AutoCloseable {
             int side = style.icons ? markers.iconSize(i, scale, style) : 0;
             if (side > 0) markers.drawEntityIcon(gui, client, i, x, y, side, style.rounding);
             if (!style.names) continue;
-            var label = HudText.measure(client.font, markers.caption(i), Math.clamp(scale * 12.5f, 10.5f, 15f) * style.nameScale / 100f);
+            var label = HudText.measureRadar(client.font, markers.caption(i), baseSize * style.nameScale / 100f);
             if (label.width() == 0) continue;
-            float left = x - label.width() * .5f, top = y + side * .5f + 3 * scale;
-            if (settings.captionOpacity > 0) captionPlate(gui, left - 3, top - 1, label.width() + 6,
-                    label.size() * 1.23f + 2, 4, settings.captionOpacity);
-            label.draw(gui, client.font, left, top, HudText.CAPTION_INK);
+            radarCaptions.add(new HudText.RadarCaption(label, x - label.width() * .5f, y + side * .5f + 3 * scale,
+                    scale, 3, 1, label.size() * 1.23f + 2));
+        }
+        int opacity = settings.captionOpacity;
+        for (int i = 0; i < radarCaptions.size(); i++) {
+            var caption = radarCaptions.get(i);
+            boolean coversCaption = caption.overlapsEarlier(radarCaptions, i);
+            gui.nextStratum();
+            if (opacity > 0 || coversCaption) {
+                float x = caption.left(), y = caption.top(), width = caption.width(), height = caption.height();
+                var backdrop = glassBackdrop(x, y, width, height, captionGlass, captionSamples++);
+                int tint = coversCaption && backdrop != null ? HudBadge.opacity(GLASS_TINT, Math.max(18, opacity)) : GLASS_TINT;
+                HudBadge.liquidGlass(gui, x, y, width, height, 4, tint, coversCaption ? 100 : opacity, backdrop);
+                gui.nextStratum();
+            }
+            caption.label().draw(gui, client.font, caption.x(), caption.y(), HudText.CAPTION_INK);
         }
     }
 

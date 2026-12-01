@@ -4,6 +4,7 @@ import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
@@ -16,7 +17,6 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import ru.wexsense.client.WexSenseClient;
 import ru.wexsense.client.config.ConfigStore.PlayerMarker;
-import ru.wexsense.client.config.ConfigStore.RadarCategory;
 import ru.wexsense.client.config.ConfigStore.Settings;
 import ru.wexsense.client.gui.LayoutEditorScreen;
 import ru.wexsense.client.gui.WorldMapScreen;
@@ -45,8 +45,6 @@ public final class MinimapHud implements AutoCloseable {
                     .build());
     private static final int INK = 0xfff5f5f5;
     private static final int COMPASS_INK = 0xff0b0b0b;
-    private static final RadarCategory[] CAPTION_ORDER = {RadarCategory.PLAYERS, RadarCategory.HOSTILE,
-            RadarCategory.PEACEFUL, RadarCategory.OTHER, RadarCategory.ITEMS};
     private static final float HELD_MAP_SPAN = 64f, MIN_HELD_MAP_SPAN = 16f;
     private static final double ZOOM_STEP = Math.log(2) / 3; // Three wheel notches double the magnification.
     private static final double MAX_PAN = 48; // Keep a panned view within the player-centered terrain atlas.
@@ -55,8 +53,7 @@ public final class MinimapHud implements AutoCloseable {
     private final NavigationHud navigation;
     private final HudMarkers markers = new HudMarkers();
     private final MapMotion motion = new MapMotion();
-    private final Anchor[] anchors = new Anchor[HudMarkers.CAPACITY];
-    private final List<CaptionBounds> captionBounds = new ArrayList<>();
+    private final List<HudText.RadarCaption> captions = new ArrayList<>();
     private final WaypointOverlay waypoints = new WaypointOverlay();
     private final BadgeScene mapDistanceScene = new BadgeScene(1);
     private float zoom, heldSpan = HELD_MAP_SPAN, animatedHeldSpan = HELD_MAP_SPAN;
@@ -308,18 +305,22 @@ public final class MinimapHud implements AutoCloseable {
             float clipRadius = Math.round(radius / half * 255) * half / 255;
             var clip = new MapClip(cx, cy, half, clipRadius);
             var hover = drawMarkers(gui, client, settings, clip, mapX, mapZ, pixelsPerBlock, cos, sin,
-                    markerScale, delta, preview ? null : terrainGlass, waypointGlass, guiScale, pointer);
+                    markerScale, delta, waypointGlass, pointer);
             if (!preview) navigation.draw(gui, client, clip, mapX, mapZ, pixelsPerBlock, cos, sin,
                     client.player.getPosition(delta), target, badgeGlass);
-            float dx = (float) -offsetX * pixelsPerBlock, dz = (float) -offsetZ * pixelsPerBlock;
-            float markerX = dx * cos - dz * sin, markerY = dx * sin + dz * cos;
-            float markerHeading = settings.rotateWithPlayer ? 0f : heading;
-            float markerPadding = 12 * markerScale * (Math.abs(Mth.cos(markerHeading)) + Math.abs(Mth.sin(markerHeading))) + 1;
-            if (fits(markerX, markerY, half, clipRadius, markerPadding)) {
-                drawHeading(gui, client, cx + markerX, cy + markerY, settings.playerMarker,
-                        markerHeading, markerScale, 0xff000000 | settings.playerMarkerColor);
-            }
+            drawCaptions(gui, client, settings.captionOpacity, clip, preview ? null : terrainGlass, guiScale);
             if (settings.compass) drawCompass(gui, client, cx, cy, half, radius, cos, sin);
+            if (settings.playerMarker != PlayerMarker.OFF) {
+                float dx = (float) -offsetX * pixelsPerBlock, dz = (float) -offsetZ * pixelsPerBlock;
+                float markerX = dx * cos - dz * sin, markerY = dx * sin + dz * cos;
+                float markerHeading = settings.rotateWithPlayer ? 0f : heading;
+                float padding = 12 * markerScale * (Math.abs(Mth.cos(markerHeading)) + Math.abs(Mth.sin(markerHeading))) + 1;
+                if (fits(markerX, markerY, half, clipRadius, padding)) {
+                    gui.nextStratum();
+                    drawHeading(gui, client, cx + markerX, cy + markerY, settings.playerMarker,
+                            markerHeading, markerScale, 0xff000000 | settings.playerMarkerColor);
+                }
+            }
             if (settings.coordinates) drawCoordinates(gui, client, x, y, size);
             if (hover != null && settings.markerDistanceOpacity > 0) {
                 float gap = hover.side * .5f + 4 * markerScale;
@@ -338,14 +339,14 @@ public final class MinimapHud implements AutoCloseable {
 
     private Hover drawMarkers(GuiGraphics gui, Minecraft client, Settings settings, MapClip clip,
                               double mapX, double mapZ, float pixelsPerBlock, float cos, float sin,
-                              float markerScale, float delta, MapSurface.CaptionGlass captionGlass,
-                              HudBadge.Glass waypointGlass, int guiScale, Pointer pointer) {
+                              float markerScale, float delta, HudBadge.Glass waypointGlass, Pointer pointer) {
         float cx = clip.x(), cy = clip.y(), half = clip.half(), radius = clip.radius();
+        float baseSize = Math.clamp(markerScale * 12.5f, 10.5f, 15f);
         int limit = settings.radar ? markers.count : markers.fixedCount;
         Hover hover = null;
+        captions.clear();
         boolean pointerOnMap = pointer != null && clip.contains((float) Math.abs(pointer.x - cx), (float) Math.abs(pointer.y - cy));
         for (int i = limit - 1; i >= 0; i--) {
-            anchors[i] = null;
             if (!markers.isVisible(client, i) || (hideNeko && markers.isPlayerNamed(i, "1WantNEKO"))) continue;
             var category = markers.category[i];
             var style = category == null ? null : settings.radarStyle(category);
@@ -356,7 +357,9 @@ public final class MinimapHud implements AutoCloseable {
             boolean showIcon = style == null || style.icons;
             int side = showIcon ? markers.iconSize(i, markerScale, style) : 0;
             // Captions may reach the map even when their icon would cross the border.
-            if (style != null && style.names) anchors[i] = captionAnchor(mx, my, side, 1f);
+            if (style != null && style.names) {
+                addCaption(client, clip, i, captionAnchor(mx, my, side, 1f), baseSize, style.nameScale / 100f);
+            }
             boolean fixed = i < markers.fixedCount;
             if (fixed && settings.markerOpacity == 0) continue;
             float stroke = fixed ? 1f : 0f;
@@ -375,32 +378,38 @@ public final class MinimapHud implements AutoCloseable {
                 }
             }
         }
-
-        if (limit == markers.fixedCount) return hover;
-        gui.nextStratum();
-        captionBounds.clear();
-        float baseSize = Math.clamp(markerScale * 12.5f, 10.5f, 15f);
-        for (var category : CAPTION_ORDER) {
-            float scale = settings.radarStyle(category).nameScale / 100f;
-            float size = baseSize * scale;
-            float pad = 2 * scale + 1;
-            for (int i = limit - 1; i >= markers.fixedCount; i--) {
-                var anchor = anchors[i];
-                if (anchor == null || markers.category[i] != category || anchor.y - pad >= cy + half
-                        || anchor.y + size * 1.3f + pad <= cy - half) continue;
-                String name = markers.caption(i);
-                if (name.isEmpty()) continue;
-                var label = HudText.measure(client.font, name, size);
-                float left = anchor.x - label.width() * .5f;
-                var bounds = new CaptionBounds(left - pad, anchor.y - pad, left + label.width() + pad,
-                        anchor.y + size * 1.3f + pad);
-                float shift = reserveCaption(clip, captionBounds, bounds);
-                if (Float.isNaN(shift)) continue;
-                label.drawCaption(gui, client.font, left, anchor.y + shift,
-                        settings.captionOpacity, scale, settings.captionOpacity == 100 ? null : captionGlass, clip, guiScale);
-            }
-        }
         return hover;
+    }
+
+    private void addCaption(Minecraft client, MapClip clip, int index, Anchor anchor, float baseSize, float scale) {
+        float size = baseSize * scale;
+        float pad = 2 * scale + 1;
+        float top = anchor.y - pad, bottom = anchor.y + size * 1.3f + pad;
+        if (top >= clip.y() + clip.half() || bottom <= clip.y() - clip.half()) return;
+        String name = markers.caption(index);
+        if (name.isEmpty()) return;
+        var label = HudText.measureRadar(client.font, name, size);
+        float left = anchor.x - label.width() * .5f;
+        if (clip.intersects(left - pad, top, left + label.width() + pad, bottom)) {
+            captions.add(new HudText.RadarCaption(label, left, anchor.y, scale, 2 * scale, scale,
+                    size * 1.16f + 2 * scale));
+        }
+    }
+
+    private void drawCaptions(GuiGraphics gui, Minecraft client, int opacity, MapClip clip,
+                              MapSurface.CaptionGlass glass, int guiScale) {
+        if (captions.isEmpty()) return;
+        // Names closer to A have priority: draw in reverse alphabetical order so they end up on top,
+        // their glass stays translucent and shows the names drawn beneath.
+        captions.sort(Comparator.comparing((HudText.RadarCaption c) -> c.label().text(),
+                String.CASE_INSENSITIVE_ORDER).reversed());
+        // GUI bounds keep overlapping elements in submission order and batch disjoint captions.
+        gui.nextStratum();
+        boolean legacyCaptionLayers = Boolean.getBoolean("wexsense.test.legacyCaptionLayers");
+        for (int i = 0; i < captions.size(); i++) {
+            if (legacyCaptionLayers) gui.nextStratum();
+            HudText.drawCaption(gui, client, captions.get(i), opacity, glass, clip, guiScale);
+        }
     }
 
     static Anchor captionAnchor(float x, float y, int side, float scale) {
@@ -408,38 +417,6 @@ public final class MinimapHud implements AutoCloseable {
     }
 
     record Anchor(float x, float y) { }
-
-    static float reserveCaption(MapClip clip, List<CaptionBounds> occupied, CaptionBounds bounds) {
-        if (!clip.intersects(bounds.left, bounds.top, bounds.right, bounds.bottom)) return Float.NaN;
-        float top = bounds.top;
-        for (var other : occupied) {
-            if (bounds.overlaps(other)) top = Math.max(top, other.bottom + 1);
-        }
-        float shift = top - bounds.top;
-        if (shift == 0) {
-            occupied.add(bounds);
-            return 0;
-        }
-
-        // Keep a displaced name close to its icon and leave room for the whole label.
-        if (shift > bounds.bottom - bounds.top + 1) return Float.NaN;
-        var moved = new CaptionBounds(bounds.left, top, bounds.right, bounds.bottom + shift);
-        float farX = Math.max(Math.abs(moved.left - clip.x()), Math.abs(moved.right - clip.x()));
-        float farY = Math.max(Math.abs(moved.top - clip.y()), Math.abs(moved.bottom - clip.y()));
-        if (!clip.contains(farX, farY)) return Float.NaN;
-        for (var other : occupied) {
-            if (moved.overlaps(other)) return Float.NaN;
-        }
-        occupied.add(moved);
-        return shift;
-    }
-
-    record CaptionBounds(float left, float top, float right, float bottom) {
-        boolean overlaps(CaptionBounds other) {
-            return left < other.right && right > other.left && top < other.bottom && bottom > other.top;
-        }
-    }
-
 
     private static boolean fits(float x, float y, float half, float radius, float padding) {
         // In the first quadrant this is the far corner of the icon's square.
