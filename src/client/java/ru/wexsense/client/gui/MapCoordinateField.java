@@ -1,7 +1,7 @@
 package ru.wexsense.client.gui;
 
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.network.chat.Component;
 import ru.wexsense.client.render.WorldMapRenderer;
@@ -16,11 +16,14 @@ final class MapCoordinateField extends EditBox {
     MapCoordinateField(Font font, Component title, String value) {
         super(font, 0, 0, 400, 1, title);
         setMaxLength(42);
-        setFilter(input -> input.chars().allMatch(c -> c >= '0' && c <= '9' || c == '-' || c == '+'
-                || c == ' ' || c == ',' || c == ';'));
         setValue(value);
         setFocused(true);
         setHighlightPos(0);
+    }
+
+    @Override public void insertText(String input) {
+        if (input.chars().allMatch(c -> c >= '0' && c <= '9' || c == '-' || c == '+'
+                || c == ' ' || c == ',' || c == ';')) super.insertText(input);
     }
 
     @Override public void setHighlightPos(int position) {
@@ -33,7 +36,7 @@ final class MapCoordinateField extends EditBox {
         cursorMoved = System.nanoTime();
     }
 
-    void draw(GuiGraphics gui, WorldMapRenderer renderer, float x, float top, float width, float height, float size) {
+    void draw(GuiGraphicsExtractor gui, WorldMapRenderer renderer, float x, float top, float width, float height, float size) {
         String value = getValue();
         textX = x;
         float natural = renderer.textWidth(value, size);

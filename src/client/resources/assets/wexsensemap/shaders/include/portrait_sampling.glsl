@@ -1,4 +1,4 @@
-flat in ivec4 texelBounds;
+layout(location = 2) flat in ivec4 texelBounds;
 
 vec4 fetchIconTexel(sampler2D atlas, ivec2 texel) {
     texel = clamp(texel, texelBounds.xy, texelBounds.zw);

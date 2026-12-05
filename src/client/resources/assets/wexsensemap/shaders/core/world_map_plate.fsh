@@ -1,12 +1,13 @@
 #version 330
+#extension GL_ARB_separate_shader_objects : require
 
-#moj_import <minecraft:dynamictransforms.glsl>
-#moj_import <wexsensemap:vendored/reglass_rounding.glsl>
+#include <minecraft:dynamictransforms.glsl>
+#include <wexsensemap:vendored/reglass_rounding.glsl>
 
-in vec2 badgeUv;
-flat in vec4 tint;
-flat in float stroke;
-out vec4 fragColor;
+layout(location = 1) in vec2 badgeUv;
+layout(location = 2) flat in vec4 tint;
+layout(location = 4) flat in float stroke;
+layout(location = 0) out vec4 fragColor;
 
 void main() {
     vec2 outerHalf = 0.5 / max(fwidth(badgeUv), vec2(0.00001));

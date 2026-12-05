@@ -14,10 +14,10 @@
   },
   "mixins": [{"config": "wexsensemap.client.mixins.json", "environment": "client"}],
   "depends": {
-    "fabricloader": ">=0.18.0",
-    "minecraft": "1.21.11",
-    "java": ">=21",
-    "fabric-api": ">=0.141.6"
+    "fabricloader": ">=0.20.1",
+    "minecraft": "~26.3",
+    "java": ">=25",
+    "fabric-api": ">=0.168.0"
   },
   "suggests": {"modmenu": "*"},
   "custom": {

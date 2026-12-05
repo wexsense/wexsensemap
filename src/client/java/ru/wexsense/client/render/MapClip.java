@@ -1,16 +1,19 @@
 package ru.wexsense.client.render;
 
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.blaze3d.vertex.VertexFormat;
-import com.mojang.blaze3d.vertex.VertexFormatElement;
-import net.minecraft.client.gui.GuiGraphics;
+import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.vertex.VertexFormat;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 /** Rounded map mask in framebuffer pixels, shared by caption text and backgrounds. */
 record MapClip(float x, float y, float half, float radius) {
-    static final VertexFormat FORMAT = VertexFormat.builder().add("Position", VertexFormatElement.POSITION)
-            .add("UV0", VertexFormatElement.UV0).add("Color", VertexFormatElement.COLOR)
-            .add("UV1", VertexFormatElement.UV1).add("UV2", VertexFormatElement.UV2)
-            .add("Normal", VertexFormatElement.NORMAL).padding(1).build();
+    static final VertexFormat FORMAT = VertexFormat.builder(0)
+            .addAttribute("Position", GpuFormat.RGB32_FLOAT)
+            .addAttribute("UV0", GpuFormat.RG32_FLOAT)
+            .addAttribute("Color", GpuFormat.RGBA8_UNORM)
+            .addAttribute("UV1", GpuFormat.RG16_SINT)
+            .addAttribute("UV2", GpuFormat.RG16_SINT)
+            .addAttribute("Normal", GpuFormat.RGBA8_SNORM).build();
 
     void vertex(VertexConsumer vertex, float px, float py) {
         vertex.setUv1(fixed(px - x), fixed(py - y)).setUv2(fixed(half), fixed(radius));
@@ -35,7 +38,7 @@ record MapClip(float x, float y, float half, float radius) {
 
     // The vanilla fallback (glyphs not in our atlas) cannot take custom mask attributes.
     // Clip it to inward-rounded strips; only the strips overlapping this short label are relevant.
-    void drawFallback(GuiGraphics gui, float top, float bottom, int scale, Runnable draw) {
+    void drawFallback(GuiGraphicsExtractor gui, float top, float bottom, int scale, Runnable draw) {
         int start = (int) Math.ceil((y - half) / scale), end = (int) Math.floor((y + half) / scale);
         int first = Math.max(start, (int) Math.floor(top / scale));
         int last = Math.min(end, (int) Math.ceil(bottom / scale));

@@ -1,12 +1,12 @@
 package ru.wexsense.client.render;
 
-import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.textures.FilterMode;
+import com.mojang.renderpearl.api.textures.FilterMode;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.render.TextureSetup;
-import net.minecraft.client.gui.render.state.BlitRenderState;
+import net.minecraft.client.renderer.state.gui.BlitRenderState;
 import net.minecraft.resources.Identifier;
 import org.joml.Matrix3x2f;
 
@@ -31,18 +31,18 @@ final class HudQuads {
         return Math.round(center - side * .5f);
     }
 
-    static void smoothSquare(GuiGraphics gui, RenderPipeline pipeline, TextureSetup texture, float x, float y,
+    static void smoothSquare(GuiGraphicsExtractor gui, RenderPipeline pipeline, TextureSetup texture, float x, float y,
                              float side, int color) {
         var pose = new Matrix3x2f(gui.pose()).translate(x - side * .5f, y - side * .5f).scale(side);
         var state = new BlitRenderState(pipeline, texture, pose, 0, 0, 1, 1, 0, 1, 0, 1, color, gui.scissorStack.peek());
-        if (state.bounds() != null) gui.guiRenderState.submitGuiElement(state);
+        if (state.bounds() != null) gui.guiRenderState.addGuiElement(state);
     }
 
-    static void square(GuiGraphics gui, RenderPipeline pipeline, TextureSetup texture, float left, float top,
+    static void square(GuiGraphicsExtractor gui, RenderPipeline pipeline, TextureSetup texture, float left, float top,
                        int side, float u0, float u1, float v0, float v1, int color) {
         var pose = new Matrix3x2f(gui.pose()).translate(left, top);
         var state = new BlitRenderState(pipeline, texture, pose, 0, 0, side, side,
                 u0, u1, v0, v1, color, gui.scissorStack.peek());
-        if (state.bounds() != null) gui.guiRenderState.submitGuiElement(state);
+        if (state.bounds() != null) gui.guiRenderState.addGuiElement(state);
     }
 }

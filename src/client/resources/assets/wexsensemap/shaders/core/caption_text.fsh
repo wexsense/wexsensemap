@@ -1,13 +1,14 @@
 #version 330
+#extension GL_ARB_separate_shader_objects : require
 
 // Combined radar caption: the rounded nameplate badge and its MSDF text are one GUI element,
 // so every nameplate renders as a single batchable draw. Normal.z selects the quad material.
 
-#moj_import <minecraft:dynamictransforms.glsl>
-#moj_import <wexsensemap:vendored/mre_rounding.glsl>
-#moj_import <wexsensemap:map_caption_clip.glsl>
-#moj_import <wexsensemap:vendored/reglass_blur.glsl>
-#moj_import <wexsensemap:hud_caption_glass.glsl>
+#include <minecraft:dynamictransforms.glsl>
+#include <wexsensemap:vendored/mre_rounding.glsl>
+#include <wexsensemap:map_caption_clip.glsl>
+#include <wexsensemap:vendored/reglass_blur.glsl>
+#include <wexsensemap:hud_caption_glass.glsl>
 
 uniform sampler2D Sampler0;
 #ifdef TERRAIN_GLASS
@@ -17,12 +18,12 @@ uniform sampler2D Sampler1;
 #define MSDF_TEXTURE Sampler0
 #endif
 
-in vec2 terrainUv;
-in vec4 vertexColor;
-flat in vec4 panelParams;
-in vec2 panelUv;
-in float panelKind;
-out vec4 fragColor;
+layout(location = 2) in vec2 terrainUv;
+layout(location = 1) in vec4 vertexColor;
+layout(location = 4) flat in vec4 panelParams;
+layout(location = 3) in vec2 panelUv;
+layout(location = 5) in float panelKind;
+layout(location = 0) out vec4 fragColor;
 
 // Matches the -pxrange argument used for the Inter atlases.
 const float DISTANCE_RANGE = 4.0;
@@ -32,8 +33,8 @@ float median(float r, float g, float b) {
 }
 
 float glyphCoverage(vec2 uv, float pixelRange) {
-    vec3 sample = texture(MSDF_TEXTURE, uv).rgb;
-    return clamp((median(sample.r, sample.g, sample.b) - 0.5) * pixelRange + 0.5, 0.0, 1.0);
+    vec3 msdfSample = texture(MSDF_TEXTURE, uv).rgb;
+    return clamp((median(msdfSample.r, msdfSample.g, msdfSample.b) - 0.5) * pixelRange + 0.5, 0.0, 1.0);
 }
 
 void main() {

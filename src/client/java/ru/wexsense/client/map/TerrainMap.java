@@ -792,7 +792,7 @@ public final class TerrainMap implements AutoCloseable {
 
     private static int caveBlockKind(BlockState state) {
         if (state.isAir()) return OPEN;
-        if (state.blocksMotion() || state.is(Blocks.SNOW) || state.getBlock() instanceof SlabBlock) return FLOOR;
+        if (state.is(BlockTags.BLOCKS_MOTION_IN_HEIGHTMAP) || state.is(Blocks.SNOW) || state.getBlock() instanceof SlabBlock) return FLOOR;
         var fluid = state.getFluidState();
         if (fluid.is(FluidTags.WATER)) return WET_WATER;
         if (fluid.is(FluidTags.LAVA)) return WET_LAVA;
@@ -890,7 +890,7 @@ public final class TerrainMap implements AutoCloseable {
             if (color != 0 && state.is(BlockTags.LEAVES)) {
                 return storeColumn(scan, baseY + HEIGHT_UNIT, scan.plantColor != 0 ? scan.plantColor : color, CANOPY, 0);
             }
-            if (color != 0 && (state.is(Blocks.SNOW) || state.getBlock() instanceof SlabBlock || state.blocksMotion())) {
+            if (color != 0 && (state.is(Blocks.SNOW) || state.getBlock() instanceof SlabBlock || state.is(BlockTags.BLOCKS_MOTION_IN_HEIGHTMAP))) {
                 return storeColumn(scan, baseY + landHeight(state), scan.plantColor != 0 ? scan.plantColor : color, LAND, 0);
             }
             if (scan.plantColor == 0 && color != 0 && fluid.isEmpty()) {

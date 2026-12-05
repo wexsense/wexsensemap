@@ -7,13 +7,13 @@ import java.util.IdentityHashMap;
 import java.util.regex.Pattern;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
@@ -111,13 +111,13 @@ final class HudMarkers {
     private boolean canShow(Minecraft client, Entity entity) {
         // A crouch hides the vanilla name tag in some situations; it doesn't make the player invisible.
         if (entity == client.player || entity.level() != client.level || !entity.isAlive()
-                || entity.isSpectator() || entity instanceof ItemFrame || entity.getType() == EntityType.FIREWORK_ROCKET) return false;
+                || entity.isSpectator() || entity instanceof ItemFrame || entity.getType() == EntityTypes.FIREWORK_ROCKET) return false;
         // The effect and the shared invisibility flag can update separately on the client.
         if ((entity.isInvisible() || entity instanceof LivingEntity living && living.hasEffect(MobEffects.INVISIBILITY))
                 && !(entity instanceof Player player && wearsArmor(player))) return false;
         // Servers use text displays or invisible/marker armor stands for floating text.
-        return entity.getType() != EntityType.TEXT_DISPLAY && entity.getType() != EntityType.INTERACTION
-                && entity.getType() != EntityType.AREA_EFFECT_CLOUD && entity.getType() != EntityType.MARKER
+        return entity.getType() != EntityTypes.TEXT_DISPLAY && entity.getType() != EntityTypes.INTERACTION
+                && entity.getType() != EntityTypes.AREA_EFFECT_CLOUD && entity.getType() != EntityTypes.MARKER
                 && !(entity instanceof ArmorStand stand && stand.isMarker());
     }
 
@@ -126,7 +126,7 @@ final class HudMarkers {
                 || player.hasItemInSlot(EquipmentSlot.LEGS) || player.hasItemInSlot(EquipmentSlot.FEET);
     }
 
-    void drawEntityIcon(GuiGraphics gui, Minecraft client, int index, float x, float y, int side, int rounding) {
+    void drawEntityIcon(GuiGraphicsExtractor gui, Minecraft client, int index, float x, float y, int side, int rounding) {
         icons.draw(gui, client, entities[index], x, y, side, category[index].hasPortraitRounding() ? rounding : 0);
     }
 

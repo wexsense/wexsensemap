@@ -28,10 +28,15 @@ bin/
 
 *.DS_Store
 
-# fabric
+# local game data and test sources
 
-run/
-logs/
+/run/
+/logs/
+/config/
+/screenshots/
+/crash-reports/
+/src/test/
+/src/gametest/
 
 # java
 
@@ -39,4 +44,3 @@ hs_err_*.log
 replay_*.log
 *.hprof
 *.jfr
-/src/gametest/

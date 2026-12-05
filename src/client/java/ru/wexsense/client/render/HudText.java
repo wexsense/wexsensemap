@@ -3,11 +3,11 @@ package ru.wexsense.client.render;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.textures.FilterMode;
+import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.blaze3d.vertex.VertexFormat;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
@@ -18,12 +18,12 @@ import java.util.List;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.font.TextRenderable;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.render.TextureSetup;
-import net.minecraft.client.gui.render.state.GuiElementRenderState;
-import net.minecraft.client.gui.render.state.GlyphRenderState;
+import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
+import net.minecraft.client.renderer.state.gui.GlyphRenderState;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -40,14 +40,14 @@ public final class HudText {
                     .withLocation(WexSenseClient.id("pipeline/msdf_font"))
                     .withVertexShader(WexSenseClient.id("core/map_caption"))
                     .withFragmentShader(WexSenseClient.id("core/msdf_font"))
-                    .withVertexFormat(MapClip.FORMAT, VertexFormat.Mode.QUADS)
+                    .withVertexBinding(0, MapClip.FORMAT).withPrimitiveTopology(PrimitiveTopology.QUADS)
                     .build());
     private static final RenderPipeline MAP_CAPTION = RenderPipelines.register(
             RenderPipeline.builder(RenderPipelines.GUI_TEXTURED_SNIPPET)
                     .withLocation(WexSenseClient.id("pipeline/map_caption_text"))
                     .withVertexShader(WexSenseClient.id("core/map_caption"))
                     .withFragmentShader(WexSenseClient.id("core/msdf_font"))
-                    .withVertexFormat(MapClip.FORMAT, VertexFormat.Mode.QUADS)
+                    .withVertexBinding(0, MapClip.FORMAT).withPrimitiveTopology(PrimitiveTopology.QUADS)
                     .withShaderDefine("CLIP_TO_MAP")
                     .build());
     private static final RenderPipeline FALLBACK_COLOR = fallbackPipeline("hud_text_color", false);
@@ -69,8 +69,7 @@ public final class HudText {
         var pipeline = RenderPipeline.builder(RenderPipelines.GUI_TEXT_SNIPPET)
                 .withLocation(WexSenseClient.id("pipeline/" + name))
                 .withVertexShader("core/position_tex_color")
-                .withFragmentShader(WexSenseClient.id("core/hud_fallback_text"))
-                .withSampler("Sampler0");
+                .withFragmentShader(WexSenseClient.id("core/hud_fallback_text")) ;
         if (intensity) pipeline.withShaderDefine("INTENSITY_TEXTURE");
         return RenderPipelines.register(pipeline.build());
     }
@@ -113,7 +112,7 @@ public final class HudText {
 
     private record RadarText(String text, float advance) { }
 
-    static void drawDistance(GuiGraphics gui, Minecraft client, double distance, String name, float centerX, float top,
+    static void drawDistance(GuiGraphicsExtractor gui, Minecraft client, double distance, String name, float centerX, float top,
                              float scale, int opacity, BadgeScene capture, HudBadge.Glass terrain) {
         if (opacity == 0) return;
         var font = client.font;
@@ -152,15 +151,15 @@ public final class HudText {
     }
 
     public record Label(String text, float size, float width, FormattedCharSequence fallback, boolean tabular, Atlas atlas) {
-        public void draw(GuiGraphics gui, Font font, float x, float y, int argb) {
+        public void draw(GuiGraphicsExtractor gui, Font font, float x, float y, int argb) {
             draw(gui, font, x, y, argb, 0, Math.max(.65f, size / 15f), 0xc0111520);
         }
 
-        void drawPlain(GuiGraphics gui, Font font, float x, float y, int argb) {
+        void drawPlain(GuiGraphicsExtractor gui, Font font, float x, float y, int argb) {
             draw(gui, font, x, y, argb, 0, 0, 0);
         }
 
-        private void draw(GuiGraphics gui, Font font, float x, float y, int ink,
+        private void draw(GuiGraphicsExtractor gui, Font font, float x, float y, int ink,
                           float shadowX, float shadowY, int shadowColor) {
             if (text.isEmpty()) return;
             if (fallback == null) {
@@ -171,7 +170,7 @@ public final class HudText {
             }
         }
 
-        private void drawFallback(GuiGraphics gui, Font font, float x, float y, int color) {
+        private void drawFallback(GuiGraphicsExtractor gui, Font font, float x, float y, int color) {
             var pose = new Matrix3x2f(gui.pose()).translate(x, y + size * .09f).scale(size / TTF_EM);
             var scissor = gui.scissorStack.peek();
             font.prepareText(fallback, 0, 0, color, false, false, 0).visit(new Font.GlyphVisitor() {
@@ -181,7 +180,7 @@ public final class HudText {
                             (int) Math.ceil(glyph.right()) - left, (int) Math.ceil(glyph.bottom()) - top).transformMaxBounds(pose);
                     if (scissor != null) bounds = bounds.intersection(scissor);
                     if (bounds != null) {
-                        gui.guiRenderState.submitGuiElement(new SmoothedGlyph(new GlyphRenderState(pose, glyph, scissor), bounds));
+                        gui.guiRenderState.addGuiElement(new SmoothedGlyph(new GlyphRenderState(pose, glyph, scissor), bounds));
                     }
                 }
             });
@@ -190,7 +189,7 @@ public final class HudText {
 
     private record SmoothedGlyph(GlyphRenderState glyph, ScreenRectangle bounds) implements GuiElementRenderState {
         @Override public RenderPipeline pipeline() {
-            return glyph.pipeline() == RenderPipelines.GUI_TEXT_INTENSITY ? FALLBACK_INTENSITY : FALLBACK_COLOR;
+            return glyph.pipeline() == RenderPipelines.GUI_TEXT_GRAYSCALE ? FALLBACK_INTENSITY : FALLBACK_COLOR;
         }
         @Override public ScreenRectangle scissorArea() { return glyph.scissorArea(); }
         @Override public void buildVertices(VertexConsumer vertices) { glyph.buildVertices(vertices); }
@@ -274,7 +273,7 @@ public final class HudText {
             return result;
         }
 
-        void draw(GuiGraphics gui, Label label, float x, float y, float shadowX, float shadowY, int shadowColor, int ink,
+        void draw(GuiGraphicsExtractor gui, Label label, float x, float y, float shadowX, float shadowY, int shadowColor, int ink,
                   MapClip clip) {
             float scale = label.size / em;
             Matrix3x2f pose = new Matrix3x2f(gui.pose()).translate(x, y + ascender * label.size).scale(scale);
@@ -289,7 +288,7 @@ public final class HudText {
             var texture = Minecraft.getInstance().getTextureManager().getTexture(textureId);
             var setup = TextureSetup.singleTexture(texture.getTextureView(),
                     RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
-            gui.guiRenderState.submitGuiElement(new LabelRender(this, label.text, label.tabular, pose, shadowX / scale, shadowY / scale,
+            gui.guiRenderState.addGuiElement(new LabelRender(this, label.text, label.tabular, pose, shadowX / scale, shadowY / scale,
                     shadowColor, ink, clip, x, y + ascender * label.size, scale, setup, scissor, bounds));
         }
 
@@ -327,7 +326,7 @@ public final class HudText {
     }
 
     /** Draws a radar nameplate as one element: the rounded badge and its MSDF text share a single draw. */
-    static void drawCaption(GuiGraphics gui, Minecraft client, RadarCaption caption, int opacity,
+    static void drawCaption(GuiGraphicsExtractor gui, Minecraft client, RadarCaption caption, int opacity,
                             MapSurface.CaptionGlass glass, MapClip clip, int guiScale) {
         Label label = caption.label();
         if (label.fallback != null) {
@@ -367,7 +366,7 @@ public final class HudText {
         if (scissor != null) bounds = bounds.intersection(scissor);
         if (bounds == null) return;
         float scale = caption.scale();
-        gui.guiRenderState.submitGuiElement(new CaptionLabel(solid ? HudBadge.CAPTION_SOLID_TEXT : HudBadge.CAPTION_GLASS_TEXT,
+        gui.guiRenderState.addGuiElement(new CaptionLabel(solid ? HudBadge.CAPTION_SOLID_TEXT : HudBadge.CAPTION_GLASS_TEXT,
                 setup, pose, glyphPose, scissor, bounds, opacity > 0,
                 caption.left(), caption.top(), caption.width(), caption.height(), params, glass, clip,
                 atlas, label.text, label.tabular, caption.x(), originY, glyphScale,

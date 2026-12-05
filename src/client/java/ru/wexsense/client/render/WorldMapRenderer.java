@@ -1,8 +1,8 @@
 package ru.wexsense.client.render;
 
-import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.blaze3d.platform.NativeImage;
-import com.mojang.blaze3d.textures.FilterMode;
+import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.blaze3d.systems.RenderSystem;
 import java.util.ArrayList;
 import java.util.List;
@@ -10,9 +10,9 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.render.TextureSetup;
-import net.minecraft.client.gui.render.state.BlitRenderState;
+import net.minecraft.client.renderer.state.gui.BlitRenderState;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
@@ -155,7 +155,7 @@ public final class WorldMapRenderer implements AutoCloseable {
 
     public WorldArchive.View view() { return view; }
 
-    public void drawTerrain(GuiGraphics gui, Viewport area, Integer caveY, boolean activeWorld) {
+    public void drawTerrain(GuiGraphicsExtractor gui, Viewport area, Integer caveY, boolean activeWorld) {
         glassArea = null;
         panelSamples = captionSamples = 0;
         if (view == null || !view.ready()) return;
@@ -252,7 +252,7 @@ public final class WorldMapRenderer implements AutoCloseable {
         pending.put(key, view.load(key));
     }
 
-    private void drawBackdrop(GuiGraphics gui, Viewport area, Layer layer, float opacity) {
+    private void drawBackdrop(GuiGraphicsExtractor gui, Viewport area, Layer layer, float opacity) {
         int span = PAGE_PIXELS * layer.stride;
         int left = pageIndex(area.worldX(0), span), top = pageIndex(area.worldZ(0), span);
         int right = pageIndex(area.worldX(area.width), span), bottom = pageIndex(area.worldZ(area.height), span);
@@ -284,13 +284,13 @@ public final class WorldMapRenderer implements AutoCloseable {
 
     private static int pageIndex(double coordinate, int span) { return (int) Math.floor(coordinate / span); }
 
-    private static void drawPage(GuiGraphics gui, Viewport view, Page key, TextureSetup setup, int tint) {
+    private static void drawPage(GuiGraphicsExtractor gui, Viewport view, Page key, TextureSetup setup, int tint) {
         float x = view.screenX((double) key.x() * key.span()), z = view.screenY((double) key.z() * key.span());
         float side = (float) (key.span() * view.zoom);
         var pose = new Matrix3x2f(gui.pose()).translate(x, z).scale(side);
         var state = new BlitRenderState(PAGE_PIPELINE, setup, pose, 0, 0, 1, 1,
                 0, 1, 0, 1, tint, gui.scissorStack.peek());
-        if (state.bounds() != null) gui.guiRenderState.submitGuiElement(state);
+        if (state.bounds() != null) gui.guiRenderState.addGuiElement(state);
     }
 
     private HudBadge.Glass glassBackdrop(float x, float y, float width, float height, GlassTile[] tiles, int index) {
@@ -364,31 +364,30 @@ public final class WorldMapRenderer implements AutoCloseable {
                 image.setPixel(x, z, color);
             }
         }
-        RenderSystem.getDevice().createCommandEncoder().writeToTexture(tile.texture.getTexture(), image,
-                0, 0, 0, 0, samplesX, samplesY, 0, 0);
+        tile.texture.upload();
     }
 
-    public void glassPlate(GuiGraphics gui, float x, float y, float width, float height, float radius, int tint) {
+    public void glassPlate(GuiGraphicsExtractor gui, float x, float y, float width, float height, float radius, int tint) {
         HudBadge.liquidGlass(gui, x, y, width, height, radius, tint, 100,
                 glassBackdrop(x, y, width, height, panelGlass, panelSamples++));
     }
 
-    private void captionPlate(GuiGraphics gui, float x, float y, float width, float height, float radius, int opacity) {
+    private void captionPlate(GuiGraphicsExtractor gui, float x, float y, float width, float height, float radius, int opacity) {
         HudBadge.liquidGlass(gui, x, y, width, height, radius, GLASS_TINT, opacity,
                 glassBackdrop(x, y, width, height, captionGlass, captionSamples++));
     }
 
-    public void previewGlassPlate(GuiGraphics gui, float x, float y, float width, float height, float radius, int tint,
+    public void previewGlassPlate(GuiGraphicsExtractor gui, float x, float y, float width, float height, float radius, int tint,
                                   ChunkPreviewRenderer preview) {
         var backdrop = preview == null || !WexSenseClient.config().active().blur ? null : preview.glassBackdrop();
         HudBadge.liquidGlass(gui, x, y, width, height, radius, tint, 100, backdrop);
     }
 
-    public void plate(GuiGraphics gui, float x, float y, float width, float height, float radius, int color) {
+    public void plate(GuiGraphicsExtractor gui, float x, float y, float width, float height, float radius, int color) {
         HudBadge.plate(gui, x, y, width, height, radius, color);
     }
 
-    public void icon(GuiGraphics gui, Identifier texture, float x, float y, float size, int color) {
+    public void icon(GuiGraphicsExtractor gui, Identifier texture, float x, float y, float size, int color) {
         HudQuads.smoothSquare(gui, RenderPipelines.GUI_TEXTURED, HudQuads.smoothTexture(client, texture), x, y, size, color);
     }
 
@@ -396,17 +395,17 @@ public final class WorldMapRenderer implements AutoCloseable {
         return HudText.measure(client.font, text, size).width();
     }
 
-    public void text(GuiGraphics gui, String text, float x, float y, float size, int color) {
+    public void text(GuiGraphicsExtractor gui, String text, float x, float y, float size, int color) {
         HudText.measure(client.font, text, size).drawPlain(gui, client.font, x, y, color);
     }
 
     public float tabularWidth(String text, float size) { return HudText.measure(client.font, text, size, true).width(); }
 
-    public void tabularText(GuiGraphics gui, String text, float x, float y, float size, int color) {
+    public void tabularText(GuiGraphicsExtractor gui, String text, float x, float y, float size, int color) {
         HudText.measure(client.font, text, size, true).drawPlain(gui, client.font, x, y, color);
     }
 
-    public void chunkGrid(GuiGraphics gui, Viewport area, float mouseX, float mouseY, boolean grid, boolean hover) {
+    public void chunkGrid(GuiGraphicsExtractor gui, Viewport area, float mouseX, float mouseY, boolean grid, boolean hover) {
         double spacing = 16 * area.zoom;
         if (grid && spacing >= 10) {
             int color = (int) Math.min(45, (spacing - 9) * 2.1) << 24 | 0xd6e0ed;
@@ -435,7 +434,7 @@ public final class WorldMapRenderer implements AutoCloseable {
         gui.fill(right - 1, top + 1, right, bottom - 1, edge);
     }
 
-    public void player(GuiGraphics gui, float x, float y, float scale, Settings settings, float delta) {
+    public void player(GuiGraphicsExtractor gui, float x, float y, float scale, Settings settings, float delta) {
         float yaw = settings.playerMarker == PlayerMarker.ARROW
                 ? (client.player.getViewYRot(delta) + 180) * net.minecraft.util.Mth.DEG_TO_RAD : 0;
         MinimapHud.drawHeading(gui, client, x, y, settings.playerMarker, yaw, scale, 0xff000000 | settings.playerMarkerColor);
@@ -447,7 +446,7 @@ public final class WorldMapRenderer implements AutoCloseable {
         return MapClip.contains(Math.abs(dx), Math.abs(dy), half, radius);
     }
 
-    public void marker(GuiGraphics gui, Marker mark, float x, float y, float side, int opacity, boolean hovered) {
+    public void marker(GuiGraphicsExtractor gui, Marker mark, float x, float y, float side, int opacity, boolean hovered) {
         int color = mark instanceof Waypoint point ? 0xff000000 | point.color : WaypointBadge.DEATH_COLOR;
         if (hovered) {
             float outer = side * (mark.pinned ? .75f : .65f) + 1;
@@ -460,7 +459,7 @@ public final class WorldMapRenderer implements AutoCloseable {
         WaypointBadge.draw(gui, client, x, y, side, color, name, 1, opacity, null, null);
     }
 
-    public void radar(GuiGraphics gui, Viewport area, float scale, float delta, Settings settings) {
+    public void radar(GuiGraphicsExtractor gui, Viewport area, float scale, float delta, Settings settings) {
         if (!settings.radar) return;
         var markers = WexSenseClient.hud().markers();
         radarCaptions.clear();
@@ -493,7 +492,7 @@ public final class WorldMapRenderer implements AutoCloseable {
         }
     }
 
-    public void navigation(GuiGraphics gui, Viewport area, float scale, Vec3 player, Integer caveY) {
+    public void navigation(GuiGraphicsExtractor gui, Viewport area, float scale, Vec3 player, Integer caveY) {
         var navigation = WexSenseClient.navigation();
         for (Vec3 point : navigation.trailPoints()) {
             int x = Math.round(area.screenX(point.x)), y = Math.round(area.screenY(point.z));
@@ -524,7 +523,7 @@ public final class WorldMapRenderer implements AutoCloseable {
         label.drawPlain(gui, client.font, left, y, INK);
     }
 
-    private void targetArrow(GuiGraphics gui, Viewport area, float x, float y, float scale, int color) {
+    private void targetArrow(GuiGraphicsExtractor gui, Viewport area, float x, float y, float scale, int color) {
         float centerX = area.width * .5f, centerY = area.height * .5f;
         float dx = x - centerX, dy = y - centerY;
         float ratio = Math.min((centerX - 82 * scale) / Math.max(1, Math.abs(dx)),
@@ -541,7 +540,7 @@ public final class WorldMapRenderer implements AutoCloseable {
         return x >= inset && y >= inset && x < edge && y < edge;
     }
 
-    public void compass(GuiGraphics gui, float ui) {
+    public void compass(GuiGraphicsExtractor gui, float ui) {
         float inset = COMPASS_INSET * ui, size = COMPASS_SIZE * ui, badge = COMPASS_BADGE * ui;
         float center = inset + size * .5f, radius = (COMPASS_SIZE * .5f - COMPASS_BADGE * .5f - 5) * ui;
         glassPlate(gui, inset, inset, size, size, 23 * ui, GLASS_TINT);
@@ -555,7 +554,7 @@ public final class WorldMapRenderer implements AutoCloseable {
         }
     }
 
-    private void centerText(GuiGraphics gui, String text, float x, float y, float size, int color) {
+    private void centerText(GuiGraphicsExtractor gui, String text, float x, float y, float size, int color) {
         var label = HudText.measure(client.font, text, size, true);
         float left = x - label.width() * .5f;
         captionPlate(gui, left - 5, y - 2, label.width() + 10, label.size() * 1.26f + 4, 8, 100);

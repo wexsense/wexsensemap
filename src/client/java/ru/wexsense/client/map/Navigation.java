@@ -66,7 +66,7 @@ public final class Navigation {
             settings.worldMapTrail = enabled;
             store.saveSettings();
         }
-        client.gui.setOverlayMessage(text(message), false);
+        client.gui.hud.setOverlayMessage(text(message), false);
         refreshTarget(client.player.position(), settings);
     }
 
@@ -117,7 +117,7 @@ public final class Navigation {
         world = scope;
         dimension = currentDimension;
         if (!settings.worldMapTrail && trail.active()) resetTrail();
-        if (client.screen instanceof LevelLoadingScreen) return;
+        if (client.gui.screen() instanceof LevelLoadingScreen) return;
 
         if (previousPosition != null && (player != previousPlayer || previousPosition.distanceToSqr(position) > 24 * 24)) {
             resetTrail();

@@ -1,10 +1,9 @@
 package ru.wexsense.client.map;
 
-import net.fabricmc.fabric.api.client.render.fluid.v1.FluidRenderHandlerRegistry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.block.model.BakedQuad;
-import net.minecraft.client.renderer.block.model.BlockModelPart;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
 import net.minecraft.client.renderer.texture.SpriteContents;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
@@ -30,7 +29,7 @@ final class TerrainTextureColors {
     private static final Direction[] DIRECTIONS = Direction.values();
     private final Map<BlockState, FaceColor> blocks = new IdentityHashMap<>();
     private final Map<SpriteContents, Integer> sprites = new IdentityHashMap<>();
-    private final List<BlockModelPart> parts = new ArrayList<>();
+    private final List<BlockStateModelPart> parts = new ArrayList<>();
     private final RandomSource random = RandomSource.create(42);
     private final FaceColor fallback = new FaceColor(0, NO_TINT);
 
@@ -55,25 +54,23 @@ final class TerrainTextureColors {
             return color == MapColor.NONE ? 0 : ARGB.opaque(color.col);
         }
         int rgb = preserveOpacity ? face.rgb : ARGB.opaque(face.rgb);
-        return face.tint == NO_TINT ? rgb : tint(rgb,
-                Minecraft.getInstance().getBlockColors().getColor(state, world, pos, face.tint));
+        if (face.tint == NO_TINT) return rgb;
+        var source = Minecraft.getInstance().getBlockColors().getTintSource(state, face.tint);
+        return source == null ? rgb : tint(rgb, source.colorInWorld(state, world, pos));
     }
 
     int fluid(FluidState state, ClientLevel world, BlockPos pos) {
-        var handler = FluidRenderHandlerRegistry.INSTANCE.get(state.getType());
-        int rgb = 0, tint = NO_TINT;
-        if (handler != null) {
-            var textures = handler.getFluidSprites(world, pos, state);
-            int face = state.getFlow(world, pos).horizontalDistanceSqr() == 0 ? 0 : 1;
-            if (textures != null && textures.length > face) rgb = sprite(textures[face]);
-            tint = handler.getFluidColor(world, pos, state);
-        }
+        var model = Minecraft.getInstance().getModelManager().getFluidStateModelSet().get(state);
+        boolean still = state.getFlow(world, pos).horizontalDistanceSqr() == 0;
+        var material = still ? model.stillMaterial() : model.flowingMaterial();
+        int rgb = sprite(material.sprite());
+        int tint = model.tintSource() == null ? NO_TINT : model.tintSource().colorInWorld(state.createLegacyBlock(), world, pos);
         if (rgb == 0) rgb = state.is(FluidTags.WATER) ? 0xffaabfff : 0xfff2792c;
         return tint(ARGB.opaque(rgb), tint);
     }
 
     private FaceColor resolve(BlockState state) {
-        var model = Minecraft.getInstance().getBlockRenderer().getBlockModel(state);
+        var model = Minecraft.getInstance().getModelManager().getBlockStateModelSet().get(state);
         // Pick a stable representative for randomly rotated or weighted variants of the same state.
         random.setSeed(42);
         model.collectParts(random, parts);
@@ -94,7 +91,7 @@ final class TerrainTextureColors {
                             ? 1 + Math.abs(ny) : .5 * Math.min(1, Math.sqrt(nx * nx + ny * ny + nz * nz));
                     double height = a.y() + b.y() + quad.position2().y() + d.y();
                     if ((score > bestScore || score == bestScore && height > bestHeight)
-                            && sprite(quad.sprite()) != 0) {
+                            && sprite(quad.materialInfo().sprite()) != 0) {
                         best = quad;
                         bestScore = score;
                         bestHeight = height;
@@ -103,8 +100,8 @@ final class TerrainTextureColors {
             }
         }
         parts.clear();
-        if (best != null) return new FaceColor(sprite(best.sprite()), best.tintIndex());
-        int rgb = sprite(model.particleIcon());
+        if (best != null) return new FaceColor(sprite(best.materialInfo().sprite()), best.materialInfo().tintIndex());
+        int rgb = sprite(model.particleMaterial().sprite());
         return rgb == 0 ? fallback : new FaceColor(rgb, NO_TINT);
     }
 
@@ -117,7 +114,7 @@ final class TerrainTextureColors {
         var image = ((SpriteContentsAccessor) sprite).wexsense$originalImage();
         int width = sprite.width(), height = sprite.height();
         // Use the first displayed frame, not the full vertical sheet of an animated sprite.
-        int frame = sprite.isAnimated() ? sprite.getUniqueFrames().findFirst().orElse(0) : 0;
+        int frame = sprite.isAnimated() ? sprite.getUniqueFrames().getInt(0) : 0;
         int columns = image.getWidth() / width;
         int x0 = frame % columns * width, y0 = frame / columns * height;
         return averageWithOpacity(width, height, (x, y) -> image.getPixel(x0 + x, y0 + y));

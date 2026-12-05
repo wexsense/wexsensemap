@@ -1,9 +1,9 @@
 package ru.wexsense.client.gui;
 
 import com.mojang.blaze3d.platform.cursor.CursorTypes;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.resources.Identifier;
-import org.lwjgl.glfw.GLFW;
+import com.mojang.blaze3d.platform.InputConstants;
 import ru.wexsense.client.map.ChunkPreview;
 import ru.wexsense.client.render.ChunkPreviewRenderer;
 import ru.wexsense.client.render.WorldMapRenderer;
@@ -63,7 +63,7 @@ final class ChunkPreviewPanel implements AutoCloseable {
                 Math.round(8 * ui), Math.round(10 * ui));
     }
 
-    void draw(GuiGraphics gui, WorldMapRenderer renderer, Viewport area, float ui, double mouseX, double mouseY) {
+    void draw(GuiGraphicsExtractor gui, WorldMapRenderer renderer, Viewport area, float ui, double mouseX, double mouseY) {
         Layout box = layout(area, ui);
         int sceneTop = box.top, sceneBottom = box.bottom;
         gui.nextStratum();
@@ -129,7 +129,7 @@ final class ChunkPreviewPanel implements AutoCloseable {
         return top + (height - textSize) * .5f;
     }
 
-    private static void centered(GuiGraphics gui, WorldMapRenderer renderer, String text, Layout box,
+    private static void centered(GuiGraphicsExtractor gui, WorldMapRenderer renderer, String text, Layout box,
                                  float top, float height, float size) {
         float width = renderer.textWidth(text, size);
         size *= Math.min(1, (box.panelRight() - box.panelLeft() - 20) / Math.max(1, width));
@@ -170,13 +170,13 @@ final class ChunkPreviewPanel implements AutoCloseable {
     void key(int key) {
         if (terrain == null) return;
         switch (key) {
-            case GLFW.GLFW_KEY_LEFT -> turn(-.14, 0);
-            case GLFW.GLFW_KEY_RIGHT -> turn(.14, 0);
-            case GLFW.GLFW_KEY_UP -> turn(0, .14);
-            case GLFW.GLFW_KEY_DOWN -> turn(0, -.14);
-            case GLFW.GLFW_KEY_PAGE_UP -> cut(FLOOR_STEP);
-            case GLFW.GLFW_KEY_PAGE_DOWN -> cut(-FLOOR_STEP);
-            case GLFW.GLFW_KEY_R -> {
+            case InputConstants.KEY_LEFT -> turn(-.14, 0);
+            case InputConstants.KEY_RIGHT -> turn(.14, 0);
+            case InputConstants.KEY_UP -> turn(0, .14);
+            case InputConstants.KEY_DOWN -> turn(0, -.14);
+            case InputConstants.KEY_PAGEUP -> cut(FLOOR_STEP);
+            case InputConstants.KEY_PAGEDOWN -> cut(-FLOOR_STEP);
+            case InputConstants.KEY_R -> {
                 yaw = START_YAW;
                 pitch = START_PITCH;
                 zoom = START_ZOOM;

@@ -1,7 +1,7 @@
 package ru.wexsense.client.gui;
 
 import net.minecraft.client.gui.ComponentPath;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractContainerWidget;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
@@ -19,7 +19,7 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import org.lwjgl.glfw.GLFW;
+import com.mojang.blaze3d.platform.InputConstants;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -141,11 +141,11 @@ abstract class MenuScreen extends Screen {
     @Override
     public boolean keyPressed(KeyEvent event) {
         if (super.keyPressed(event)) return true;
-        if (!body.scrollbarVisible() || isDragging() || scrollbarDragging) return false;
+        if (!body.scrollable() || isDragging() || scrollbarDragging) return false;
         int step = Math.max(ROW_HEIGHT, body.getHeight() - ROW_HEIGHT);
         switch (event.key()) {
-            case GLFW.GLFW_KEY_PAGE_UP -> body.scrollByUser(-step);
-            case GLFW.GLFW_KEY_PAGE_DOWN -> body.scrollByUser(step);
+            case InputConstants.KEY_PAGEUP -> body.scrollByUser(-step);
+            case InputConstants.KEY_PAGEDOWN -> body.scrollByUser(step);
             default -> { return false; }
         }
         return true;
@@ -170,21 +170,21 @@ abstract class MenuScreen extends Screen {
 
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
-        if (!scrollbarDragging || event.button() != GLFW.GLFW_MOUSE_BUTTON_LEFT) return super.mouseReleased(event);
+        if (!scrollbarDragging || event.button() != InputConstants.MOUSE_BUTTON_LEFT) return super.mouseReleased(event);
         scrollbarDragging = false;
         body.onRelease(event);
         return true;
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
-        graphics.drawCenteredString(font, getTitle(), width / 2, 14, 0xffffffff);
-        super.render(graphics, mouseX, mouseY, delta);
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+        graphics.centeredText(font, getTitle(), width / 2, 14, 0xffffffff);
+        super.extractRenderState(graphics, mouseX, mouseY, delta);
     }
 
     @Override
     public void onClose() {
-        minecraft.setScreen(parent);
+        minecraft.gui.setScreen(parent);
     }
 
     protected Button addFooterActions(int y, int x, int available) {
@@ -229,8 +229,8 @@ abstract class MenuScreen extends Screen {
             public void place(int y) {
                 var heading = new StringWidget(left, y + top, panelWidth, font.lineHeight, text, font) {
                     @Override
-                    public void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
-                        super.renderWidget(graphics, mouseX, mouseY, delta);
+                    public void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+                        super.extractWidgetRenderState(graphics, mouseX, mouseY, delta);
                         int line = getX() + font.width(getMessage()) + 8, end = left + panelWidth;
                         if (line < end) {
                             int center = getY() + 4;
@@ -256,9 +256,9 @@ abstract class MenuScreen extends Screen {
                 }
 
                 @Override
-                public void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
-                    super.renderWidget(graphics, mouseX, mouseY, delta);
-                    if (isFocused()) graphics.renderOutline(getX(), getY() - 1, getWidth(), getHeight() + 2, 0xFFFFFFFF);
+                public void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+                    super.extractWidgetRenderState(graphics, mouseX, mouseY, delta);
+                    if (isFocused()) graphics.outline(getX(), getY() - 1, getWidth(), getHeight() + 2, 0xFFFFFFFF);
                 }
             }.setMaxWidth(panelWidth);
             label.active = true;
@@ -274,9 +274,9 @@ abstract class MenuScreen extends Screen {
             }
 
             @Override
-            public void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
-                super.renderWidget(graphics, mouseX, mouseY, delta);
-                if (isFocused()) graphics.renderOutline(getX(), getY() - 1, getWidth(), getHeight() + 2, 0xFFFFFFFF);
+            public void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+                super.extractWidgetRenderState(graphics, mouseX, mouseY, delta);
+                if (isFocused()) graphics.outline(getX(), getY() - 1, getWidth(), getHeight() + 2, 0xFFFFFFFF);
             }
         }.setMaxWidth(panelWidth).setCentered(true);
         rows.add(new Row() {
@@ -300,22 +300,22 @@ abstract class MenuScreen extends Screen {
                                            int x, int y, int width, Runnable action) {
         return addBody(new MenuButton(label, x, y, width, action, null) {
             @Override
-            protected void renderContents(GuiGraphics gui, int mouseX, int mouseY, float delta) {
+            protected void extractContents(GuiGraphicsExtractor gui, int mouseX, int mouseY, float delta) {
                 Component suffix = value.get();
                 if (suffix == null) {
-                    super.renderContents(gui, mouseX, mouseY, delta);
+                    super.extractContents(gui, mouseX, mouseY, delta);
                     return;
                 }
-                renderDefaultSprite(gui);
+                extractDefaultSprite(gui);
                 int suffixWidth = font.width(suffix), right = getRight() - 8;
                 if (font.width(label) + suffixWidth + 24 > getWidth()) {
-                    super.renderContents(gui, mouseX, mouseY, delta);
+                    super.extractContents(gui, mouseX, mouseY, delta);
                     return;
                 }
                 int center = getX() + (getWidth() - suffixWidth - 8) / 2;
                 int y = getY() + (getHeight() - font.lineHeight) / 2 + 1;
-                gui.drawCenteredString(font, label, center, y, 0xffffffff);
-                gui.drawString(font, suffix, right - suffixWidth, y, 0xffe0e0e0);
+                gui.centeredText(font, label, center, y, 0xffffffff);
+                gui.text(font, suffix, right - suffixWidth, y, 0xffe0e0e0);
             }
         });
     }
@@ -328,13 +328,13 @@ abstract class MenuScreen extends Screen {
             }
 
             @Override
-            protected void renderContents(GuiGraphics gui, int mouseX, int mouseY, float delta) {
-                renderDefaultSprite(gui);
+            protected void extractContents(GuiGraphicsExtractor gui, int mouseX, int mouseY, float delta) {
+                extractDefaultSprite(gui);
                 int x = getX() + getWidth() / 2, y = getY() + getHeight() / 2;
                 int ink = isHoveredOrFocused() ? 0xffffb6b6 : 0xffe4e4e4;
                 gui.fill(x - 2, y - 6, x + 2, y - 5, ink);
                 gui.fill(x - 6, y - 5, x + 6, y - 4, ink);
-                gui.renderOutline(x - 4, y - 4, 8, 10, ink);
+                gui.outline(x - 4, y - 4, 8, 10, ink);
                 gui.fill(x - 2, y - 2, x - 1, y + 4, ink);
                 gui.fill(x + 1, y - 2, x + 2, y + 4, ink);
             }
@@ -387,7 +387,7 @@ abstract class MenuScreen extends Screen {
         protected double scrollRate() { return ROW_HEIGHT; }
 
         @Override
-        protected boolean scrollbarVisible() { return getHeight() > 0 && super.scrollbarVisible(); }
+        protected boolean scrollable() { return getHeight() > 0 && super.scrollable(); }
 
         @Override
         protected int scrollerHeight() {
@@ -404,7 +404,7 @@ abstract class MenuScreen extends Screen {
 
         @Override
         public boolean mouseScrolled(double x, double y, double scrollX, double scrollY) {
-            if (scrollY == 0 || !isMouseOver(x, y) || !scrollbarVisible()
+            if (scrollY == 0 || !isMouseOver(x, y) || !scrollable()
                     || MenuScreen.this.isDragging() || scrollbarDragging) return false;
             scrollByUser(-scrollY * scrollRate());
             return true;
@@ -476,17 +476,17 @@ abstract class MenuScreen extends Screen {
         }
 
         @Override
-        protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
+        protected void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
             if (getHeight() == 0) return;
             graphics.enableScissor(getX(), getY(), getX() + panelWidth, getBottom());
             try {
                 for (AbstractWidget widget : widgets) {
-                    if (isInView(widget)) widget.render(graphics, mouseX, mouseY, delta);
+                    if (isInView(widget)) widget.extractRenderState(graphics, mouseX, mouseY, delta);
                 }
             } finally {
                 graphics.disableScissor();
             }
-            renderScrollbar(graphics, mouseX, mouseY);
+            extractScrollbar(graphics, mouseX, mouseY);
         }
 
         @Override

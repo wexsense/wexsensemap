@@ -1,12 +1,13 @@
 package ru.wexsense.client.render;
 
-import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.blaze3d.vertex.VertexFormat;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.render.TextureSetup;
-import net.minecraft.client.gui.render.state.GuiElementRenderState;
+import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
+import net.minecraft.client.renderer.BindGroupLayouts;
 import net.minecraft.client.renderer.RenderPipelines;
 import org.joml.Matrix3x2f;
 import ru.wexsense.client.WexSenseClient;
@@ -18,27 +19,27 @@ final class HudBadge {
             .withVertexShader(WexSenseClient.id("core/map_caption"))
             .withFragmentShader(WexSenseClient.id("core/rounded_badge"))
             .withShaderDefine("CLIP_TO_MAP")
-            .withVertexFormat(MapClip.FORMAT, VertexFormat.Mode.QUADS)
+            .withVertexBinding(0, MapClip.FORMAT).withPrimitiveTopology(PrimitiveTopology.QUADS)
             .build());
     private static final RenderPipeline GLASS = RenderPipelines.register(RenderPipeline.builder(RenderPipelines.GUI_TEXTURED_SNIPPET)
             .withLocation(WexSenseClient.id("pipeline/caption_glass"))
             .withVertexShader(WexSenseClient.id("core/map_caption"))
             .withFragmentShader(WexSenseClient.id("core/caption_glass"))
-            .withVertexFormat(MapClip.FORMAT, VertexFormat.Mode.QUADS)
+            .withVertexBinding(0, MapClip.FORMAT).withPrimitiveTopology(PrimitiveTopology.QUADS)
             .build());
     // Nameplates render badge and text as one element; the shader picks the material per quad.
     static final RenderPipeline CAPTION_SOLID_TEXT = RenderPipelines.register(RenderPipeline.builder(RenderPipelines.GUI_TEXTURED_SNIPPET)
             .withLocation(WexSenseClient.id("pipeline/caption_solid_text"))
             .withVertexShader(WexSenseClient.id("core/map_caption"))
             .withFragmentShader(WexSenseClient.id("core/caption_text"))
-            .withVertexFormat(MapClip.FORMAT, VertexFormat.Mode.QUADS)
+            .withVertexBinding(0, MapClip.FORMAT).withPrimitiveTopology(PrimitiveTopology.QUADS)
             .build());
     static final RenderPipeline CAPTION_GLASS_TEXT = RenderPipelines.register(RenderPipeline.builder(RenderPipelines.GUI_TEXTURED_SNIPPET)
             .withLocation(WexSenseClient.id("pipeline/caption_glass_text"))
             .withVertexShader(WexSenseClient.id("core/map_caption"))
             .withFragmentShader(WexSenseClient.id("core/caption_text"))
-            .withVertexFormat(MapClip.FORMAT, VertexFormat.Mode.QUADS)
-            .withSampler("Sampler1")
+            .withVertexBinding(0, MapClip.FORMAT).withPrimitiveTopology(PrimitiveTopology.QUADS)
+            .withBindGroupLayout(BindGroupLayouts.SAMPLER1)
             .withShaderDefine("TERRAIN_GLASS")
             .build());
     private static final RenderPipeline BADGE_TINT = badgePipeline("waypoint_glass_tint", false);
@@ -52,14 +53,14 @@ final class HudBadge {
             .withLocation(WexSenseClient.id("pipeline/world_map_plate"))
             .withVertexShader(WexSenseClient.id("core/waypoint_glass"))
             .withFragmentShader(WexSenseClient.id("core/world_map_plate"))
-            .withVertexFormat(MapClip.FORMAT, VertexFormat.Mode.QUADS).build());
+            .withVertexBinding(0, MapClip.FORMAT).withPrimitiveTopology(PrimitiveTopology.QUADS).build());
 
     private static RenderPipeline badgePipeline(String name, boolean textured, String... defines) {
         var builder = RenderPipeline.builder(textured ? RenderPipelines.GUI_TEXTURED_SNIPPET : RenderPipelines.GUI_SNIPPET)
                 .withLocation(WexSenseClient.id("pipeline/" + name))
                 .withVertexShader(WexSenseClient.id("core/waypoint_glass"))
                 .withFragmentShader(WexSenseClient.id("core/waypoint_glass"))
-                .withVertexFormat(MapClip.FORMAT, VertexFormat.Mode.QUADS);
+                .withVertexBinding(0, MapClip.FORMAT).withPrimitiveTopology(PrimitiveTopology.QUADS);
         for (String define : defines) builder.withShaderDefine(define);
         return RenderPipelines.register(builder.build());
     }
@@ -78,7 +79,7 @@ final class HudBadge {
         return (color & 0xffffff) | Math.round(percent * 255 / 100f) << 24;
     }
 
-    static void glass(GuiGraphics gui, float x, float y, float width, float height, int tint, int outline, float stroke,
+    static void glass(GuiGraphicsExtractor gui, float x, float y, float width, float height, int tint, int outline, float stroke,
                       Glass scene, Glass terrain) {
         boolean clipped = terrain != null && terrain.clip() != null;
         var backdrop = terrain != null ? terrain : scene;
@@ -86,21 +87,21 @@ final class HudBadge {
         submit(gui, x, y, width, height, tint, outline, stroke + 1, stroke, 100, pipeline, backdrop);
     }
 
-    static void plate(GuiGraphics gui, float x, float y, float width, float height, float radius, int color) {
+    static void plate(GuiGraphicsExtractor gui, float x, float y, float width, float height, float radius, int color) {
         submit(gui, x, y, width, height, color, 0, 1, radius, 100, MAP_PLATE, null);
     }
 
-    static void navigationGlass(GuiGraphics gui, float x, float y, float width, float height, Glass terrain) {
+    static void navigationGlass(GuiGraphicsExtractor gui, float x, float y, float width, float height, Glass terrain) {
         liquidGlass(gui, x, y, width, height, height * .5f, LIQUID_TINT_COLOR, 100, terrain);
     }
 
-    static void liquidGlass(GuiGraphics gui, float x, float y, float width, float height, float radius,
+    static void liquidGlass(GuiGraphicsExtractor gui, float x, float y, float width, float height, float radius,
                             int tint, int opacity, Glass terrain) {
         submit(gui, x, y, width, height, tint, 0, 1, radius, opacity,
                 terrain == null ? LIQUID_TINT : LIQUID_TERRAIN, terrain);
     }
 
-    private static void submit(GuiGraphics gui, float x, float y, float width, float height, int tint, int outline, float pad,
+    private static void submit(GuiGraphicsExtractor gui, float x, float y, float width, float height, int tint, int outline, float pad,
                                float shape, int opacity, RenderPipeline pipeline, Glass backdrop) {
         var pose = new Matrix3x2f(gui.pose());
         var scissor = gui.scissorStack.peek();
@@ -109,7 +110,7 @@ final class HudBadge {
                 (int) Math.ceil(y + height + pad) - top).transformMaxBounds(pose);
         if (scissor != null) bounds = bounds.intersection(scissor);
         if (bounds == null) return;
-        gui.guiRenderState.submitGuiElement(new GlassBadge(pipeline, backdrop, pose, x, y, width, height,
+        gui.guiRenderState.addGuiElement(new GlassBadge(pipeline, backdrop, pose, x, y, width, height,
                 tint, outline, pad, shape, opacity, scissor, bounds));
     }
 
@@ -140,7 +141,7 @@ final class HudBadge {
     }
 
     /** Fallback for captions without atlas glyphs: the badge alone, with the text drawn separately. */
-    static void caption(GuiGraphics gui, float x, float y, float width, float height, int opacity,
+    static void caption(GuiGraphicsExtractor gui, float x, float y, float width, float height, int opacity,
                         MapSurface.CaptionGlass glass, MapClip clip) {
         if (opacity == 0) return;
         int alpha = Math.round(opacity * 255 / 100f);
@@ -154,7 +155,7 @@ final class HudBadge {
         int rgb = LIQUID_TINT_COLOR & 0xffffff;
         if (glass != null) rgb = glass.shade() << 16 | (rgb & 0xff00);
         int params = alpha << 24 | rgb;
-        if (bounds != null) gui.guiRenderState.submitGuiElement(new CaptionBadge(glass, clip, pose,
+        if (bounds != null) gui.guiRenderState.addGuiElement(new CaptionBadge(glass, clip, pose,
                 x, y, width, height, params, scissor, bounds));
     }
 

@@ -146,7 +146,7 @@ public final class SettingsScreen extends MenuScreen {
         switch (choice) {
             case MINIMAP -> {
                 group(rows, match, "layout", section -> {
-                    action(rows, section, "layout.edit", () -> minecraft.setScreen(new LayoutEditorScreen(this)), "option.size");
+                    action(rows, section, "layout.edit", () -> minecraft.gui.setScreen(new LayoutEditorScreen(this)), "option.size");
                     toggle(rows, section, "enabled", s.enabled, v -> s.enabled = v);
                     cycle(rows, section, "corner", s.corner, ConfigStore.Corner.values(), v -> {
                         s.corner = v;
@@ -206,7 +206,7 @@ public final class SettingsScreen extends MenuScreen {
                 slider(rows, match, "marker_opacity", "percent", 0, 100, s.markerOpacity, v -> s.markerOpacity = v);
                 slider(rows, match, "marker_distance_opacity", "percent", 0, 100, s.markerDistanceOpacity,
                         v -> s.markerDistanceOpacity = v);
-                action(rows, match, "deaths.exclusions", () -> minecraft.setScreen(new DeathExclusionsScreen(this, config)),
+                action(rows, match, "deaths.exclusions", () -> minecraft.gui.setScreen(new DeathExclusionsScreen(this, config)),
                         "group.deaths", "deaths.exclusions.address");
             }
             case PROFILE -> addProfileRows(rows, match, config);
@@ -243,7 +243,7 @@ public final class SettingsScreen extends MenuScreen {
                 }
             };
             addBody(new ColorPickerScreen.Swatch(swatchX, y, swatchWidth,
-                    () -> settings.playerMarkerColor, () -> minecraft.setScreen(new ColorPickerScreen(this,
+                    () -> settings.playerMarkerColor, () -> minecraft.gui.setScreen(new ColorPickerScreen(this,
                     settings.playerMarkerColor, rgb -> {
                         applyColor.accept(rgb);
                         flushSettings();
@@ -266,11 +266,11 @@ public final class SettingsScreen extends MenuScreen {
             clearCacheButton = buttonWithValue(text(key), () -> cacheSizeLabel, left, y, panelWidth,
                     () -> confirm(key, text(key + ".confirm"), CommonComponents.GUI_YES, () ->
                             terrain.clearCache().thenAccept(success -> minecraft.execute(() -> {
-                                minecraft.gui.getChat().addMessage(text(success ? "cache.cleared" : "cache.clear_failed"));
+                                minecraft.gui.hud.getChat().addClientSystemMessage(text(success ? "cache.cleared" : "cache.clear_failed"));
                                 cacheSizeRequest = null;
                                 cacheSizeDelay = 0;
                                 cacheBytes = success ? 0 : -1;
-                                if (minecraft.screen == this) refreshBody();
+                                if (minecraft.gui.screen() == this) refreshBody();
                             }))));
             clearCacheButton.active = !terrain.isClearingCache();
             updateCacheButtonLabel(terrain.isClearingCache());
@@ -324,7 +324,7 @@ public final class SettingsScreen extends MenuScreen {
         if (!match.has(key, keywords)) return;
         rows.add(y -> {
             Button action = button(text(key), left, y, panelWidth, () -> {
-                if (WexSenseClient.worldScope() != null) minecraft.setScreen(target.get());
+                if (WexSenseClient.worldScope() != null) minecraft.gui.setScreen(target.get());
             });
             action.active = WexSenseClient.worldScope() != null;
             if (!action.active) setTooltip(action, text("world.required"));
@@ -342,8 +342,8 @@ public final class SettingsScreen extends MenuScreen {
             });
         });
         group(rows, match, "profile_manage", section -> {
-            action(rows, section, "profile.create", () -> minecraft.setScreen(new ProfileName(this, true, "")));
-            action(rows, section, "profile.rename", () -> minecraft.setScreen(new ProfileName(this, false, activeName(config))));
+            action(rows, section, "profile.create", () -> minecraft.gui.setScreen(new ProfileName(this, true, "")));
+            action(rows, section, "profile.rename", () -> minecraft.gui.setScreen(new ProfileName(this, false, activeName(config))));
             if (section.has("profile.delete")) {
                 rows.add(y -> {
                     Button delete = button(text("profile.delete"), left, y, panelWidth,
@@ -364,9 +364,9 @@ public final class SettingsScreen extends MenuScreen {
     }
 
     private void confirm(String key, Component message, Component accept, Runnable action) {
-        minecraft.setScreen(new ConfirmScreen(confirmed -> {
+        minecraft.gui.setScreen(new ConfirmScreen(confirmed -> {
             if (confirmed) action.run();
-            minecraft.setScreen(this);
+            minecraft.gui.setScreen(this);
         }, text(key), message, accept, CommonComponents.GUI_CANCEL) {
             @Override
             protected void setInitialFocus() {

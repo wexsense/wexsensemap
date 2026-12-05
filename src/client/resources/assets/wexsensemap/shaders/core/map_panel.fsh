@@ -1,17 +1,19 @@
 #version 330
+#extension GL_ARB_separate_shader_objects : require
 
-#moj_import <minecraft:dynamictransforms.glsl>
-#moj_import <wexsensemap:vendored/mre_rounding.glsl>
-#moj_import <wexsensemap:vendored/reglass_blur.glsl>
+#include <minecraft:dynamictransforms.glsl>
+#include <wexsensemap:vendored/mre_rounding.glsl>
+#include <wexsensemap:vendored/reglass_blur.glsl>
 
 uniform sampler2D Sampler0;
 uniform sampler2D Sampler1;
-in vec2 terrainUv;
-in vec2 panelUv;
-flat in vec4 panelParams;
-out vec4 fragColor;
+layout(location = 0) in vec2 terrainUv;
+layout(location = 1) in vec2 panelUv;
+layout(location = 2) flat in vec4 panelParams;
+layout(location = 3) in vec2 backdropUv;
+layout(location = 0) out vec4 fragColor;
 
-#moj_import <wexsensemap:map_terrain_sampling.glsl>
+#include <wexsensemap:map_terrain_sampling.glsl>
 
 void main() {
     bool blurred = panelParams.b > 0.0;
@@ -34,10 +36,8 @@ void main() {
     vec4 outColor = vec4(tint, density);
     if (blurred) {
         vec2 texel = 1.0 / vec2(textureSize(Sampler1, 0));
-        vec2 pad = 8.0 * texel;
-        vec2 screenUv = mix(pad, 1.0 - pad, vec2(panelUv.x, 1.0 - panelUv.y));
         // World color is RGB. Its alpha is not a scene-coverage channel.
-        vec3 scene = blurBackdrop(Sampler1, screenUv, texel).rgb;
+        vec3 scene = blurBackdrop(Sampler1, backdropUv, texel).rgb;
         outColor = vec4(mix(scene, tint, density), 1.0);
     }
     // Opaque block colors mixed with transparent black gaps are already premultiplied.

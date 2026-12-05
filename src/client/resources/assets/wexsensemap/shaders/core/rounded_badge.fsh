@@ -1,14 +1,15 @@
 #version 330
+#extension GL_ARB_separate_shader_objects : require
 
-#moj_import <minecraft:dynamictransforms.glsl>
-#moj_import <wexsensemap:vendored/mre_rounding.glsl>
+#include <minecraft:dynamictransforms.glsl>
+#include <wexsensemap:vendored/mre_rounding.glsl>
 #ifdef CLIP_TO_MAP
-#moj_import <wexsensemap:map_caption_clip.glsl>
+#include <wexsensemap:map_caption_clip.glsl>
 #endif
 
-in vec2 texCoord0;
-in vec4 vertexColor;
-out vec4 fragColor;
+layout(location = 0) in vec2 texCoord0;
+layout(location = 1) in vec4 vertexColor;
+layout(location = 0) out vec4 fragColor;
 
 void main() {
     vec2 halfSize = 0.5 / max(fwidth(texCoord0), vec2(0.00001));

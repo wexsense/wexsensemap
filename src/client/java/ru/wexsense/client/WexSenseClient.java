@@ -5,7 +5,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
@@ -23,7 +23,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.storage.LevelResource;
-import org.lwjgl.glfw.GLFW;
 import ru.wexsense.client.config.ConfigStore;
 import ru.wexsense.client.config.ConfigStore.DeathMark;
 import ru.wexsense.client.config.ConfigStore.Waypoint;
@@ -32,6 +31,8 @@ import ru.wexsense.client.gui.WorldMapScreen;
 import ru.wexsense.client.map.Navigation;
 import ru.wexsense.client.map.TerrainMap;
 import ru.wexsense.client.map.WorldArchive;
+import ru.wexsense.client.render.BackdropCopy;
+import ru.wexsense.client.render.ChunkPreviewRenderer;
 import ru.wexsense.client.render.HudText;
 import ru.wexsense.client.render.MinimapHud;
 
@@ -71,26 +72,27 @@ public final class WexSenseClient implements ClientModInitializer {
         hud = new MinimapHud(terrain);
         var resources = ResourceLoader.get(PackType.CLIENT_RESOURCES);
         var terrainColors = id("terrain_colors");
-        resources.registerReloader(terrainColors, (ResourceManagerReloadListener) manager -> terrain.reloadTextures());
-        resources.addReloaderOrdering(ResourceReloaderKeys.Client.BLOCK_RENDER_MANAGER, terrainColors);
+        resources.registerReloadListener(terrainColors, (ResourceManagerReloadListener) manager -> terrain.reloadTextures());
+        resources.addListenerOrdering(ResourceReloaderKeys.Client.MODELS, terrainColors);
         var keys = KeyMapping.Category.register(id("controls"));
-        settingsKey = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.wexsensemap.settings", GLFW.GLFW_KEY_Y, keys));
-        zoomKey = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.wexsensemap.zoom", GLFW.GLFW_KEY_Z, keys) {
+        settingsKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.wexsensemap.settings", InputConstants.KEY_Y, keys));
+        zoomKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.wexsensemap.zoom", InputConstants.KEY_Z, keys) {
             @Override public void setDown(boolean down) {
                 // Observe releases even if the binding is pressed again before the next HUD frame.
                 if (!down && isDown()) hud.endZoom();
                 super.setDown(down);
             }
         });
-        markersKey = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.wexsensemap.markers", GLFW.GLFW_KEY_U, keys));
-        quickWaypointKey = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.wexsensemap.quick_waypoint", GLFW.GLFW_KEY_EQUAL, keys));
-        worldMapKey = new ControlKey("world_map", GLFW.GLFW_KEY_M, keys);
-        returnTrailKey = new ControlKey("return_trail", GLFW.GLFW_KEY_K, keys);
+        markersKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.wexsensemap.markers", InputConstants.KEY_U, keys));
+        quickWaypointKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.wexsensemap.quick_waypoint", InputConstants.KEY_EQUALS, keys));
+        worldMapKey = new ControlKey("world_map", InputConstants.KEY_M, keys);
+        returnTrailKey = new ControlKey("return_trail", InputConstants.KEY_K, keys);
         portalRoutesKey = new ControlKey("portal_routes", InputConstants.UNKNOWN.getValue(), keys);
         caveFloorsKey = new ControlKey("cave_floors", InputConstants.UNKNOWN.getValue(), keys);
         floorUpKey = new ControlKey("floor_up", InputConstants.UNKNOWN.getValue(), keys);
         floorDownKey = new ControlKey("floor_down", InputConstants.UNKNOWN.getValue(), keys);
         HudText.registerPipeline();
+        ChunkPreviewRenderer.registerPictureInPicture();
         HudElementRegistry.attachElementBefore(VanillaHudElements.HOTBAR, id("minimap"), hud::render);
         HudElementRegistry.attachElementBefore(VanillaHudElements.CROSSHAIR, id("world_waypoints"), hud::renderWaypoints);
         ClientReceiveMessageEvents.CHAT.register((message, signed, sender, type, time) -> hud.handleRadarChat(message));
@@ -100,23 +102,24 @@ public final class WexSenseClient implements ClientModInitializer {
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> hud.resetRadarChat());
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> hud.resetRadarChat());
         ClientTickEvents.END_CLIENT_TICK.register(WexSenseClient::tick);
-        ClientChunkEvents.CHUNK_LOAD.register((world, chunk) -> dirty(world, chunk.getPos().x, chunk.getPos().z, false));
-        ClientChunkEvents.CHUNK_UNLOAD.register((world, chunk) -> dirty(world, chunk.getPos().x, chunk.getPos().z, true));
+        ClientChunkEvents.CHUNK_LOAD.register((world, chunk) -> dirty(world, chunk.getPos().x(), chunk.getPos().z(), false));
+        ClientChunkEvents.CHUNK_UNLOAD.register((world, chunk) -> dirty(world, chunk.getPos().x(), chunk.getPos().z(), true));
         ClientLifecycleEvents.CLIENT_STARTED.register(WexSenseClient::updateNavigationBindings);
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
-            if (client.screen instanceof WorldMapScreen map) map.saveView();
+            if (client.gui.screen() instanceof WorldMapScreen map) map.saveView();
             navigation.saveTrail();
             hud.close();
+            BackdropCopy.close();
             terrain.close();
         });
     }
 
     private static void updateNavigationBindings(Minecraft client) {
         if (store.navigationBindingsUpdated()) return;
-        boolean changed = portalRoutesKey.unbindLegacyDefault(GLFW.GLFW_KEY_N);
-        changed |= caveFloorsKey.unbindLegacyDefault(GLFW.GLFW_KEY_J);
-        changed |= floorUpKey.unbindLegacyDefault(GLFW.GLFW_KEY_PAGE_UP);
-        changed |= floorDownKey.unbindLegacyDefault(GLFW.GLFW_KEY_PAGE_DOWN);
+        boolean changed = portalRoutesKey.unbindLegacyDefault(InputConstants.KEY_N);
+        changed |= caveFloorsKey.unbindLegacyDefault(InputConstants.KEY_J);
+        changed |= floorUpKey.unbindLegacyDefault(InputConstants.KEY_PAGEUP);
+        changed |= floorDownKey.unbindLegacyDefault(InputConstants.KEY_PAGEDOWN);
         if (changed) {
             KeyMapping.resetMapping();
             client.options.save();
@@ -126,7 +129,7 @@ public final class WexSenseClient implements ClientModInitializer {
 
     private static void tick(Minecraft client) {
         syncWorld(client);
-        WorldMapScreen map = client.screen instanceof WorldMapScreen screen ? screen : null;
+        WorldMapScreen map = client.gui.screen() instanceof WorldMapScreen screen ? screen : null;
         boolean showMapTerrain = map != null && map.showsCurrentTerrain();
         if (observed != null && client.player != null) {
             LocalPlayer player = client.player;
@@ -144,7 +147,7 @@ public final class WexSenseClient implements ClientModInitializer {
         boolean mapPressed = worldMapKey.pressed();
         boolean trailPressed = returnTrailKey.pressed(), portalsPressed = portalRoutesKey.pressed();
         boolean floorsPressed = caveFloorsKey.pressed(), upPressed = floorUpKey.pressed(), downPressed = floorDownKey.pressed();
-        if (client.screen != null || client.player == null || scope == null || dimension == null) return;
+        if (client.gui.screen() != null || client.player == null || scope == null || dimension == null) return;
         if (quickPressed) quickWaypoint(client, client.player);
         if (trailPressed && client.player.isAlive() && !client.player.isSpectator()) navigation.toggleTrail(client);
         var settings = store.active();
@@ -160,13 +163,13 @@ public final class WexSenseClient implements ClientModInitializer {
         if (settings.enabled && settings.terrain && settings.caveFloors && terrain.isDepthView() && upPressed != downPressed) {
             terrain.stepFloor(upPressed ? 1 : -1, client.player.getBlockY());
         }
-        if (mapPressed) client.setScreen(new WorldMapScreen(null));
-        else if (markersPressed) client.setScreen(SettingsScreen.openMarkerManagement());
-        else if (settingsPressed) client.setScreen(new SettingsScreen(null));
+        if (mapPressed) client.gui.setScreen(new WorldMapScreen(null));
+        else if (markersPressed) client.gui.setScreen(SettingsScreen.openMarkerManagement());
+        else if (settingsPressed) client.gui.setScreen(new SettingsScreen(null));
     }
 
     private static void showToggle(Minecraft client, String key, boolean enabled) {
-        client.gui.setOverlayMessage(Component.translatable("wexsensemap.hud.navigation." + (enabled ? "enabled" : "disabled"),
+        client.gui.hud.setOverlayMessage(Component.translatable("wexsensemap.hud.navigation." + (enabled ? "enabled" : "disabled"),
                 Component.translatable("wexsensemap.gui.option." + key)), false);
     }
 
@@ -175,7 +178,7 @@ public final class WexSenseClient implements ClientModInitializer {
 
         ControlKey(String name, int key, Category category) {
             super("key.wexsensemap." + name, key, category);
-            KeyBindingHelper.registerKeyBinding(this);
+            KeyMappingHelper.registerKeyMapping(this);
         }
 
         boolean pressed() {
@@ -185,7 +188,7 @@ public final class WexSenseClient implements ClientModInitializer {
         }
 
         boolean unbindLegacyDefault(int keyCode) {
-            if (key != InputConstants.Type.KEYSYM.getOrCreate(keyCode)) return false;
+            if (key != InputConstants.Type.KEYBOARD.getOrCreate(keyCode)) return false;
             setKey(InputConstants.UNKNOWN);
             return true;
         }
@@ -208,7 +211,7 @@ public final class WexSenseClient implements ClientModInitializer {
         mark.color = newWaypointColor();
         store.waypoints().add(mark);
         store.saveWaypoints();
-        client.gui.setOverlayMessage(Component.translatable("wexsensemap.hud.waypoint_created", mark.name), false);
+        client.gui.hud.setOverlayMessage(Component.translatable("wexsensemap.hud.waypoint_created", mark.name), false);
     }
 
     public static String newWaypointName(String world, String dimension) {

@@ -1,16 +1,17 @@
 #version 330
+#extension GL_ARB_separate_shader_objects : require
 
-#moj_import <minecraft:dynamictransforms.glsl>
-#moj_import <wexsensemap:vendored/mre_rounding.glsl>
-#moj_import <wexsensemap:map_caption_clip.glsl>
-#moj_import <wexsensemap:vendored/reglass_blur.glsl>
-#moj_import <wexsensemap:hud_caption_glass.glsl>
+#include <minecraft:dynamictransforms.glsl>
+#include <wexsensemap:vendored/mre_rounding.glsl>
+#include <wexsensemap:map_caption_clip.glsl>
+#include <wexsensemap:vendored/reglass_blur.glsl>
+#include <wexsensemap:hud_caption_glass.glsl>
 
 uniform sampler2D Sampler0;
-in vec2 terrainUv;
-in vec2 panelUv;
-flat in vec4 panelParams;
-out vec4 fragColor;
+layout(location = 2) in vec2 terrainUv;
+layout(location = 3) in vec2 panelUv;
+layout(location = 4) flat in vec4 panelParams;
+layout(location = 0) out vec4 fragColor;
 
 void main() {
     // The quad extends one physical pixel beyond the nominal badge on each side.

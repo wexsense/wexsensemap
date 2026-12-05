@@ -3,7 +3,7 @@ package ru.wexsense.client.gui;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.platform.cursor.CursorTypes;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
@@ -18,7 +18,7 @@ import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
-import org.lwjgl.glfw.GLFW;
+import com.mojang.blaze3d.platform.InputConstants;
 
 import java.awt.Color;
 import java.util.HexFormat;
@@ -116,16 +116,16 @@ final class ColorPickerScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics gui, int mouseX, int mouseY, float delta) {
-        gui.drawCenteredString(font, getTitle(), width / 2, top, 0xFFFFFFFF);
-        gui.drawCenteredString(font, WHEEL_LABEL, width / 2, wheel.getBottom() + 4, MenuScreen.SECONDARY);
+    public void extractRenderState(GuiGraphicsExtractor gui, int mouseX, int mouseY, float delta) {
+        gui.centeredText(font, getTitle(), width / 2, top, 0xFFFFFFFF);
+        gui.centeredText(font, WHEEL_LABEL, width / 2, wheel.getBottom() + 4, MenuScreen.SECONDARY);
         drawSwatch(gui, hex.getX() - GAP - CONTROL_HEIGHT, hex.getY(), CONTROL_HEIGHT, CONTROL_HEIGHT, selectedRgb);
-        super.render(gui, mouseX, mouseY, delta);
+        super.extractRenderState(gui, mouseX, mouseY, delta);
     }
 
     @Override
     public void onClose() {
-        minecraft.setScreen(parent);
+        minecraft.gui.setScreen(parent);
     }
 
     private static float hueAt(double dx, double dy) {
@@ -182,9 +182,9 @@ final class ColorPickerScreen extends Screen {
         return Integer.parseInt(input, input.charAt(0) == '#' ? 1 : 0, input.length(), 16);
     }
 
-    private static void drawSwatch(GuiGraphics gui, int x, int y, int width, int height, int rgb) {
+    private static void drawSwatch(GuiGraphicsExtractor gui, int x, int y, int width, int height, int rgb) {
         gui.fill(x, y, x + width, y + height, 0xFF000000 | rgb);
-        gui.renderOutline(x, y, width, height, 0xFFB0B0B0);
+        gui.outline(x, y, width, height, 0xFFB0B0B0);
     }
 
     static final class Swatch extends Button.Plain {
@@ -197,8 +197,8 @@ final class ColorPickerScreen extends Screen {
         }
 
         @Override
-        protected void renderContents(GuiGraphics gui, int mouseX, int mouseY, float delta) {
-            renderDefaultSprite(gui);
+        protected void extractContents(GuiGraphicsExtractor gui, int mouseX, int mouseY, float delta) {
+            extractDefaultSprite(gui);
             int size = Math.min(getWidth(), getHeight()) - 6;
             if (size > 0) drawSwatch(gui, getX() + (getWidth() - size) / 2,
                     getY() + (getHeight() - size) / 2, size, size, color.getAsInt());
@@ -211,16 +211,16 @@ final class ColorPickerScreen extends Screen {
         }
 
         @Override
-        protected void renderWidget(GuiGraphics gui, int mouseX, int mouseY, float delta) {
+        protected void extractWidgetRenderState(GuiGraphicsExtractor gui, int mouseX, int mouseY, float delta) {
             gui.blit(RenderPipelines.GUI_TEXTURED, WHEEL_TEXTURE, getX(), getY(), 0, 0,
                     getWidth(), getHeight(), TEXTURE_SIZE, TEXTURE_SIZE, TEXTURE_SIZE, TEXTURE_SIZE);
             double angle = hue * Math.TAU;
             double distance = saturation * radius();
             int x = (int) Math.round(getX() + radius() + Math.cos(angle) * distance);
             int y = (int) Math.round(getY() + radius() + Math.sin(angle) * distance);
-            gui.renderOutline(x - 4, y - 4, 9, 9, 0xFF000000);
-            gui.renderOutline(x - 3, y - 3, 7, 7, 0xFFFFFFFF);
-            if (isFocused()) gui.renderOutline(getX() - 1, getY() - 1, getWidth() + 2, getHeight() + 2, 0xFFB0B0B0);
+            gui.outline(x - 4, y - 4, 9, 9, 0xFF000000);
+            gui.outline(x - 3, y - 3, 7, 7, 0xFFFFFFFF);
+            if (isFocused()) gui.outline(getX() - 1, getY() - 1, getWidth() + 2, getHeight() + 2, 0xFFB0B0B0);
             if (isHovered() && isMouseOver(mouseX, mouseY)) gui.requestCursor(CursorTypes.CROSSHAIR);
         }
 
@@ -251,10 +251,10 @@ final class ColorPickerScreen extends Screen {
         @Override
         public boolean keyPressed(KeyEvent event) {
             switch (event.key()) {
-                case GLFW.GLFW_KEY_LEFT -> hue -= 1f / 72;
-                case GLFW.GLFW_KEY_RIGHT -> hue += 1f / 72;
-                case GLFW.GLFW_KEY_UP -> saturation = Math.min(1, saturation + .025f);
-                case GLFW.GLFW_KEY_DOWN -> saturation = Math.max(0, saturation - .025f);
+                case InputConstants.KEY_LEFT -> hue -= 1f / 72;
+                case InputConstants.KEY_RIGHT -> hue += 1f / 72;
+                case InputConstants.KEY_UP -> saturation = Math.min(1, saturation + .025f);
+                case InputConstants.KEY_DOWN -> saturation = Math.max(0, saturation - .025f);
                 default -> { return false; }
             }
             hue -= (float) Math.floor(hue);
@@ -274,14 +274,14 @@ final class ColorPickerScreen extends Screen {
         }
 
         @Override
-        protected void renderWidget(GuiGraphics gui, int mouseX, int mouseY, float delta) {
+        protected void extractWidgetRenderState(GuiGraphicsExtractor gui, int mouseX, int mouseY, float delta) {
             int x = getX(), y = getY();
             gui.fillGradient(x, y, getRight(), getBottom(), Color.HSBtoRGB(hue, saturation, 1), 0xFF000000);
-            gui.renderOutline(x - 1, y - 1, getWidth() + 2, getHeight() + 2,
+            gui.outline(x - 1, y - 1, getWidth() + 2, getHeight() + 2,
                     isFocused() ? 0xFFFFFFFF : 0xFFB0B0B0);
             int thumbY = y + Math.round((1 - brightness) * (getHeight() - 1));
-            gui.renderOutline(x - 2, thumbY - 2, getWidth() + 4, 5, 0xFF000000);
-            gui.renderOutline(x - 1, thumbY - 1, getWidth() + 2, 3, 0xFFFFFFFF);
+            gui.outline(x - 2, thumbY - 2, getWidth() + 4, 5, 0xFF000000);
+            gui.outline(x - 1, thumbY - 1, getWidth() + 2, 3, 0xFFFFFFFF);
             if (isHovered()) gui.requestCursor(CursorTypes.RESIZE_NS);
         }
 
@@ -303,10 +303,10 @@ final class ColorPickerScreen extends Screen {
         @Override
         public boolean keyPressed(KeyEvent event) {
             switch (event.key()) {
-                case GLFW.GLFW_KEY_UP -> setBrightness(brightness + .025f);
-                case GLFW.GLFW_KEY_DOWN -> setBrightness(brightness - .025f);
-                case GLFW.GLFW_KEY_HOME -> setBrightness(0);
-                case GLFW.GLFW_KEY_END -> setBrightness(1);
+                case InputConstants.KEY_UP -> setBrightness(brightness + .025f);
+                case InputConstants.KEY_DOWN -> setBrightness(brightness - .025f);
+                case InputConstants.KEY_HOME -> setBrightness(0);
+                case InputConstants.KEY_END -> setBrightness(1);
                 default -> { return false; }
             }
             return true;

@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.ARGB;
@@ -18,8 +18,8 @@ import ru.wexsense.client.config.ConfigStore.Settings;
 import ru.wexsense.client.config.ConfigStore.Waypoint;
 import ru.wexsense.client.config.MarkerDoubleClick;
 
-/** In-view markers projected from the live camera, independent of terrain and map zoom. */
-final class WaypointOverlay implements AutoCloseable {
+/** In-view markers projected from this frame's camera, independent of terrain and map zoom. */
+final class WaypointOverlay {
     private static final int MAX_BLURRED_BADGES = 16;
     private static final long MAX_AIM_AGE_NS = 300_000_000L;
     private static final float MARKER_SIDE = 16f, BADGE_PADDING = 3f;
@@ -40,7 +40,7 @@ final class WaypointOverlay implements AutoCloseable {
     void middlePress(Minecraft client, Settings settings) {
         long now = System.nanoTime();
         if (settings.markerOpacity == 0 || aimed == null || aimLevel != client.level || now - aimTime > MAX_AIM_AGE_NS
-                || client.gameRenderer.getMainCamera().entity() != client.player) {
+                || client.gameRenderer.mainCamera().entity() != client.player) {
             clearAim();
             return;
         }
@@ -62,19 +62,18 @@ final class WaypointOverlay implements AutoCloseable {
         clearAim();
         if (!config.removeMarker(target)) return;
         if (target instanceof Waypoint mark) {
-            client.gui.setOverlayMessage(Component.translatable("wexsensemap.hud.waypoint_deleted", mark.name), false);
+            client.gui.hud.setOverlayMessage(Component.translatable("wexsensemap.hud.waypoint_deleted", mark.name), false);
         } else {
-            client.gui.setOverlayMessage(Component.translatable("wexsensemap.hud.death_deleted"), false);
+            client.gui.hud.setOverlayMessage(Component.translatable("wexsensemap.hud.death_deleted"), false);
         }
     }
 
-    void draw(GuiGraphics gui, Minecraft client, MinimapHud.Layout map, Settings settings) {
-        var camera = client.gameRenderer.getMainCamera();
-        if (settings.markerOpacity == 0 || !camera.isInitialized() || camera.entity() != client.player) {
+    void draw(GuiGraphicsExtractor gui, Minecraft client, MinimapHud.Layout map, Settings settings) {
+        if (settings.markerOpacity == 0 || client.gameRenderer.mainCamera().entity() != client.player) {
             clearAim();
             return;
         }
-        var frame = (WaypointProjection) client.levelRenderer;
+        var frame = (WaypointProjection) client.gameRenderer;
         var eye = frame.wexsense$projectionEye();
         if (eye == null) {
             clearAim();
@@ -116,7 +115,7 @@ final class WaypointOverlay implements AutoCloseable {
         float aimX = ((gui.guiWidth() - 15) / 2 + 7.5f) * guiScale;
         float aimY = ((gui.guiHeight() - 15) / 2 + 7.5f) * guiScale;
         float half = MARKER_SIDE * scale * .5f;
-        boolean canAim = client.screen == null;
+        boolean canAim = client.gui.screen() == null;
         int hovered = -1;
         float closest = Float.POSITIVE_INFINITY;
         for (int i = 0; canAim && i < candidates.size(); i++) {
@@ -150,8 +149,6 @@ final class WaypointOverlay implements AutoCloseable {
                     target.y - half - 22 * scale, scale, settings.markerDistanceOpacity, capture, null);
         }
     }
-
-    @Override public void close() { scene.close(); }
 
     private void project(Projection p, int bx, int by, int bz, String name, int color, Marker marker) {
         double dx = bx + .5 - p.eye.x, dy = by + 1.15 - p.eye.y, dz = bz + .5 - p.eye.z;

@@ -5,7 +5,7 @@ import static ru.wexsense.client.render.RadarIconRender.PROJECTED_PORTRAIT;
 import static ru.wexsense.client.render.RadarIconRender.RECT_PORTRAIT;
 import static ru.wexsense.client.render.RadarIconRender.WARDEN_PORTRAIT;
 
-import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -24,10 +24,10 @@ import java.util.WeakHashMap;
 import java.util.stream.Collectors;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.ClientAvatarEntity;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.render.TextureSetup;
-import net.minecraft.client.gui.render.state.GuiElementRenderState;
+import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
 import net.minecraft.client.model.geom.EntityModelSet;
 import net.minecraft.client.model.geom.ModelLayerLocation;
 import net.minecraft.client.model.geom.ModelLayers;
@@ -48,9 +48,9 @@ import net.minecraft.client.renderer.entity.state.PigRenderState;
 import net.minecraft.client.renderer.entity.state.PufferfishRenderState;
 import net.minecraft.client.renderer.entity.state.SalmonRenderState;
 import net.minecraft.client.renderer.entity.state.SheepRenderState;
-import net.minecraft.client.renderer.entity.state.SnowGolemRenderState;
 import net.minecraft.client.renderer.entity.state.TropicalFishRenderState;
 import net.minecraft.client.resources.DefaultPlayerSkin;
+import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
@@ -58,10 +58,12 @@ import net.minecraft.world.entity.Avatar;
 import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.animal.golem.CopperGolemOxidationLevels;
+import net.minecraft.world.entity.animal.golem.SnowGolem;
 import net.minecraft.world.entity.animal.nautilus.ZombieNautilusVariant;
 import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -82,19 +84,21 @@ final class EntityIcons {
     private static final Portrait PLAYER_FACE = Portrait.rectangle(8 / 64f, 8 / 64f, 16 / 64f, 16 / 64f);
     private static final Portrait[] ORB_FRAMES = orbFrames();
     private static final Identifier ENDER_EYES = texture("enderman/enderman_eyes");
-    private static final Identifier SPIDER_EYES = texture("spider_eyes");
-    private static final Identifier PHANTOM_EYES = texture("phantom_eyes");
+    private static final Identifier SPIDER_EYES = texture("spider/spider_eyes");
+    private static final Identifier PHANTOM_EYES = texture("phantom/phantom_eyes");
     private static final Identifier CREEKING_EYES = texture("creaking/creaking_eyes");
     private static final Identifier BREEZE_EYES = texture("breeze/breeze_eyes");
     private static final Identifier DRAGON = texture("enderdragon/dragon");
     private static final Identifier DRAGON_EYES = texture("enderdragon/dragon_eyes");
     private static final Identifier DROWNED_OUTER = texture("zombie/drowned_outer_layer");
+    private static final Identifier DROWNED_BABY_OUTER = texture("zombie/drowned_outer_layer_baby");
     private static final Identifier SHEEP_WOOL = texture("sheep/sheep_wool");
+    private static final Identifier SHEEP_BABY_WOOL = texture("sheep/sheep_wool_baby");
     private static final Identifier SHEEP_UNDERCOAT = texture("sheep/sheep_wool_undercoat");
     private static final Identifier PUMPKIN = Identifier.withDefaultNamespace("textures/block/carved_pumpkin.png");
-    private static final Identifier EXPERIENCE_ORB = texture("experience_orb");
+    private static final Identifier EXPERIENCE_ORB = texture("experience/experience_orb");
     private static final Identifier DRAGON_FIREBALL = texture("enderdragon/dragon_fireball");
-    private static final Identifier FISHING_HOOK = texture("fishing_hook");
+    private static final Identifier FISHING_HOOK = texture("fishing/fishing_hook");
     private static final Identifier WITHER_SKULL = texture("wither/wither");
     private static final Identifier BLUE_WITHER_SKULL = texture("wither/wither_invulnerable");
     private static final Set<ModelLayerLocation> VANILLA_LAYERS = ModelLayers.getKnownLocations().collect(Collectors.toUnmodifiableSet());
@@ -110,7 +114,7 @@ final class EntityIcons {
     private EntityModelSet models;
     private ResourceManager resources;
 
-    void draw(GuiGraphics gui, Minecraft client, Entity entity, float x, float y, int side, int rounding) {
+    void draw(GuiGraphicsExtractor gui, Minecraft client, Entity entity, float x, float y, int side, int rounding) {
         gui.pose().pushMatrix().translate(x - side * .5f, y - side * .5f);
         try {
             drawAtOrigin(gui, client, entity, side, rounding);
@@ -119,7 +123,7 @@ final class EntityIcons {
         }
     }
 
-    private void drawAtOrigin(GuiGraphics gui, Minecraft client, Entity entity, int side, int rounding) {
+    private void drawAtOrigin(GuiGraphicsExtractor gui, Minecraft client, Entity entity, int side, int rounding) {
         int left = 0, top = 0;
         if (entity instanceof Avatar avatar) {
             var skin = avatar instanceof ClientAvatarEntity remote ? remote.getSkin() : DefaultPlayerSkin.get(avatar.getUUID());
@@ -148,8 +152,8 @@ final class EntityIcons {
             return;
         }
         EntityType<?> type = entity.getType();
-        if (type == EntityType.DRAGON_FIREBALL || type == EntityType.FISHING_BOBBER) {
-            Identifier sprite = type == EntityType.DRAGON_FIREBALL ? DRAGON_FIREBALL : FISHING_HOOK;
+        if (type == EntityTypes.DRAGON_FIREBALL || type == EntityTypes.FISHING_BOBBER) {
+            Identifier sprite = type == EntityTypes.DRAGON_FIREBALL ? DRAGON_FIREBALL : FISHING_HOOK;
             new Layer(sprite, Portrait.SQUARE, -1).draw(gui, client, left, top, side, Portrait.SQUARE.bounds);
             return;
         }
@@ -157,10 +161,10 @@ final class EntityIcons {
             refreshModels(client);
             MobIcon icon = mobIcon(client, mob);
             if (icon != null && icon.framing != null) {
-                var pipeline = mob.getType() == EntityType.WARDEN ? WARDEN_PORTRAIT
+                var pipeline = mob.getType() == EntityTypes.WARDEN ? WARDEN_PORTRAIT
                         : icon.layers.size() == 1 && icon.layers.getFirst().portrait.axisAlignedFace
                                 ? RECT_PORTRAIT : PROJECTED_PORTRAIT;
-                float minAspect = hasFishProfile(type) ? 1f : type == EntityType.WITCH ? 0f : .82f;
+                float minAspect = hasFishProfile(type) ? 1f : type == EntityTypes.WITCH ? 0f : .82f;
                 for (Layer layer : icon.layers) {
                     layer.draw(gui, client, left, top, side, icon.framing, pipeline, minAspect, rounding);
                 }
@@ -175,7 +179,7 @@ final class EntityIcons {
                 layer.draw(gui, client, left, top, side, layer.portrait.bounds);
                 return;
             }
-        } else if (type == EntityType.EVOKER_FANGS || type == EntityType.LLAMA_SPIT || type == EntityType.SHULKER_BULLET) {
+        } else if (type == EntityTypes.EVOKER_FANGS || type == EntityTypes.LLAMA_SPIT || type == EntityTypes.SHULKER_BULLET) {
             refreshModels(client);
             ModelIcon icon = objectIcons.computeIfAbsent(type, this::objectIcon);
             if (icon.layer != null) {
@@ -211,7 +215,7 @@ final class EntityIcons {
     }
 
     private MobIcon mobIcon(Minecraft client, Mob mob) {
-        if (mob.getType() == EntityType.ENDER_DRAGON) {
+        if (mob.getType() == EntityTypes.ENDER_DRAGON) {
             if (dragonIcon == null) dragonIcon = resolveDragon(mob);
             return dragonIcon;
         }
@@ -246,7 +250,7 @@ final class EntityIcons {
             case "breeze_wind_charge" -> Items.WIND_CHARGE;
             case "fireball", "small_fireball", "dragon_fireball" -> Items.FIRE_CHARGE;
             case "fishing_bobber" -> Items.FISHING_ROD;
-            case "lightning_bolt" -> Items.LIGHTNING_ROD;
+            case "lightning_bolt" -> Items.LIGHTNING_ROD.weathering().unaffected();
             case "llama_spit" -> Items.SNOWBALL;
             case "ominous_item_spawner" -> Items.OMINOUS_BOTTLE;
             case "evoker_fangs" -> Items.EVOKER_SPAWN_EGG;
@@ -258,16 +262,16 @@ final class EntityIcons {
         };
         if (!id.getNamespace().equals("minecraft")) item = null;
         if (item == null) item = BuiltInRegistries.ITEM.getValue(id);
-        if (item == null || item == Items.AIR) item = SpawnEggItem.byId(type);
+        if (item == null || item == Items.AIR) item = SpawnEggItem.byId(type).map(Holder::value).orElse(null);
         // A name tag is a neutral marker for modded types without a portrait, item or egg.
         return defaultStack(item == null ? Items.NAME_TAG : item);
     }
 
     private ModelIcon objectIcon(EntityType<?> type) {
-        if (type == EntityType.EVOKER_FANGS) {
+        if (type == EntityTypes.EVOKER_FANGS) {
             return modelIcon(ModelLayers.EVOKER_FANGS, "illager/evoker_fangs");
         }
-        if (type == EntityType.LLAMA_SPIT) return modelIcon(ModelLayers.LLAMA_SPIT, "llama/spit");
+        if (type == EntityTypes.LLAMA_SPIT) return modelIcon(ModelLayers.LLAMA_SPIT, "llama/llama_spit");
         return modelIcon(ModelLayers.SHULKER_BULLET, "shulker/spark");
     }
 
@@ -306,7 +310,7 @@ final class EntityIcons {
         HeadShape shape = headShape(type, state);
         Portrait base = portrait(root, shape);
         List<Layer> layers = new ArrayList<>(3);
-        if (state instanceof SnowGolemRenderState snow && snow.hasPumpkin
+        if (mob instanceof SnowGolem snow && snow.hasPumpkin()
                 && addLayer(layers, PUMPKIN, Portrait.SQUARE, -1)) {
             return icon(mob, layers);
         }
@@ -316,23 +320,24 @@ final class EntityIcons {
             int woolColor = sheep.getWoolColor() | 0xff000000;
             if (!sheep.isSheared) {
                 var wool = sheep.isBaby ? ModelLayers.SHEEP_BABY_WOOL : ModelLayers.SHEEP_WOOL;
+                var woolTexture = sheep.isBaby ? SHEEP_BABY_WOOL : SHEEP_WOOL;
                 // The wool's opaque front is behind the muzzle, not an overlay over the eyes.
-                if (addLayer(layers, SHEEP_WOOL, portrait(bake(wool), shape), woolColor)) {
+                if (addLayer(layers, woolTexture, portrait(bake(wool), shape), woolColor)) {
                     layers.addFirst(layers.removeLast());
                 }
             }
-            if (sheep.isJebSheep || sheep.woolColor != DyeColor.WHITE) {
-                var undercoat = sheep.isBaby ? ModelLayers.SHEEP_BABY_WOOL_UNDERCOAT : ModelLayers.SHEEP_WOOL_UNDERCOAT;
-                addLayer(layers, SHEEP_UNDERCOAT, portrait(bake(undercoat), shape), woolColor);
+            // 26.3 uses a separate baby coat and renders the undercoat only on adults.
+            if (!sheep.isBaby && (sheep.isJebSheep || sheep.woolColor != DyeColor.WHITE)) {
+                addLayer(layers, SHEEP_UNDERCOAT, portrait(bake(ModelLayers.SHEEP_WOOL_UNDERCOAT), shape), woolColor);
             }
-        } else if (type == EntityType.SLIME) {
+        } else if (type == EntityTypes.SLIME) {
             addLayer(layers, skin, portrait(bake(ModelLayers.SLIME_OUTER), shape), -1);
-        } else if (type == EntityType.DROWNED) {
+        } else if (type == EntityTypes.DROWNED) {
             var outer = state.isBaby ? ModelLayers.DROWNED_BABY_OUTER_LAYER : ModelLayers.DROWNED_OUTER_LAYER;
-            addLayer(layers, DROWNED_OUTER, portrait(bake(outer), shape), -1);
-        } else if (type == EntityType.STRAY || type == EntityType.BOGGED) {
-            var outer = type == EntityType.STRAY ? ModelLayers.STRAY_OUTER_LAYER : ModelLayers.BOGGED_OUTER_LAYER;
-            addLayer(layers, texture(type == EntityType.STRAY ? "skeleton/stray_overlay" : "skeleton/bogged_overlay"),
+            addLayer(layers, state.isBaby ? DROWNED_BABY_OUTER : DROWNED_OUTER, portrait(bake(outer), shape), -1);
+        } else if (type == EntityTypes.STRAY || type == EntityTypes.BOGGED) {
+            var outer = type == EntityTypes.STRAY ? ModelLayers.STRAY_OUTER_LAYER : ModelLayers.BOGGED_OUTER_LAYER;
+            addLayer(layers, texture(type == EntityTypes.STRAY ? "skeleton/stray_overlay" : "skeleton/bogged_overlay"),
                     portrait(bake(outer), shape), -1);
         } else if (state instanceof TropicalFishRenderState fish) {
             boolean small = variant.equals(ModelLayers.TROPICAL_FISH_SMALL);
@@ -342,22 +347,24 @@ final class EntityIcons {
             // overlay is drawn on top, so reuse the base geometry to keep the markings aligned.
             addLayer(layers, pattern, base, fish.patternColor | 0xff000000);
         } else if (state instanceof HorseRenderState horse) {
-            Identifier markings = switch (horse.markings) {
+            String markings = switch (horse.markings) {
                 case NONE -> null;
-                case WHITE -> texture("horse/horse_markings_white");
-                case WHITE_FIELD -> texture("horse/horse_markings_whitefield");
-                case WHITE_DOTS -> texture("horse/horse_markings_whitedots");
-                case BLACK_DOTS -> texture("horse/horse_markings_blackdots");
+                case WHITE -> "white";
+                case WHITE_FIELD -> "whitefield";
+                case WHITE_DOTS -> "whitedots";
+                case BLACK_DOTS -> "blackdots";
             };
-            addLayer(layers, markings, base, -1);
-        } else if (type == EntityType.BREEZE) {
+            if (markings != null) {
+                addLayer(layers, texture("horse/horse_markings_" + markings + (horse.isBaby ? "_baby" : "")), base, -1);
+            }
+        } else if (type == EntityTypes.BREEZE) {
             addLayer(layers, BREEZE_EYES, portrait(bake(ModelLayers.BREEZE_EYES), HeadShape.BREEZE_EYES), -1);
         } else if (state instanceof CreakingRenderState creaking && creaking.eyesGlowing) {
             addLayer(layers, CREEKING_EYES, portrait(bake(ModelLayers.CREAKING_EYES), shape), -1);
         } else {
-            Identifier eyes = type == EntityType.ENDERMAN ? ENDER_EYES
-                    : type == EntityType.SPIDER || type == EntityType.CAVE_SPIDER ? SPIDER_EYES
-                    : type == EntityType.PHANTOM ? PHANTOM_EYES
+            Identifier eyes = type == EntityTypes.ENDERMAN ? ENDER_EYES
+                    : type == EntityTypes.SPIDER || type == EntityTypes.CAVE_SPIDER ? SPIDER_EYES
+                    : type == EntityTypes.PHANTOM ? PHANTOM_EYES
                     : state instanceof CopperGolemRenderState copper
                             ? CopperGolemOxidationLevels.getOxidationLevel(copper.weathering).eyeTexture() : null;
             addLayer(layers, eyes, base, -1);
@@ -396,20 +403,23 @@ final class EntityIcons {
 
     private static ModelLayerLocation variantLayer(EntityType<?> type, LivingEntityRenderState state) {
         boolean baby = state.isBaby;
-        if (state instanceof PigRenderState pig) return switch (pig.variant.modelAndTexture().model()) {
-            case COLD -> baby ? ModelLayers.COLD_PIG_BABY : ModelLayers.COLD_PIG;
-            default -> baby ? ModelLayers.PIG_BABY : ModelLayers.PIG;
-        };
-        if (state instanceof CowRenderState cow) return switch (cow.variant.modelAndTexture().model()) {
+        // Piglets and chicks share geometry across climates but keep their variant textures.
+        if (state instanceof PigRenderState pig && pig.variant != null) return baby ? ModelLayers.PIG_BABY
+                : switch (pig.variant.modelAndTexture().model()) {
+                    case COLD -> ModelLayers.COLD_PIG;
+                    default -> ModelLayers.PIG;
+                };
+        if (state instanceof CowRenderState cow && cow.variant != null) return switch (cow.variant.modelAndTexture().model()) {
             case COLD -> baby ? ModelLayers.COLD_COW_BABY : ModelLayers.COLD_COW;
             case WARM -> baby ? ModelLayers.WARM_COW_BABY : ModelLayers.WARM_COW;
             default -> baby ? ModelLayers.COW_BABY : ModelLayers.COW;
         };
-        if (state instanceof ChickenRenderState chicken) return switch (chicken.variant.modelAndTexture().model()) {
-            case COLD -> baby ? ModelLayers.COLD_CHICKEN_BABY : ModelLayers.COLD_CHICKEN;
-            default -> baby ? ModelLayers.CHICKEN_BABY : ModelLayers.CHICKEN;
-        };
-        if (type == EntityType.ZOMBIE_NAUTILUS && state instanceof NautilusRenderState nautilus && nautilus.variant != null) {
+        if (state instanceof ChickenRenderState chicken && chicken.variant != null) return baby ? ModelLayers.CHICKEN_BABY
+                : switch (chicken.variant.modelAndTexture().model()) {
+                    case COLD -> ModelLayers.COLD_CHICKEN;
+                    default -> ModelLayers.CHICKEN;
+                };
+        if (type == EntityTypes.ZOMBIE_NAUTILUS && state instanceof NautilusRenderState nautilus && nautilus.variant != null) {
             return nautilus.variant.modelAndTexture().model() == ZombieNautilusVariant.ModelType.WARM
                     ? ModelLayers.ZOMBIE_NAUTILUS_CORAL : ModelLayers.ZOMBIE_NAUTILUS;
         }
@@ -438,24 +448,24 @@ final class EntityIcons {
     }
 
     private static boolean hasFishProfile(EntityType<?> type) {
-        return type == EntityType.COD || type == EntityType.SALMON || type == EntityType.TROPICAL_FISH
-                || type == EntityType.PUFFERFISH || type == EntityType.TADPOLE;
+        return type == EntityTypes.COD || type == EntityTypes.SALMON || type == EntityTypes.TROPICAL_FISH
+                || type == EntityTypes.PUFFERFISH || type == EntityTypes.TADPOLE;
     }
 
     private static HeadShape headShape(EntityType<?> type, LivingEntityRenderState state) {
-        if (type == EntityType.WARDEN) return HeadShape.WARDEN;
-        if (type == EntityType.WITCH) return HeadShape.WITCH;
-        if (type == EntityType.WITHER) return HeadShape.WITHER;
-        if (type == EntityType.GUARDIAN || type == EntityType.ELDER_GUARDIAN) return HeadShape.GUARDIAN;
-        if (type == EntityType.SLIME) return HeadShape.SLIME;
-        if (type == EntityType.MAGMA_CUBE) return HeadShape.MAGMA;
-        if (type == EntityType.SILVERFISH || type == EntityType.ENDERMITE) return HeadShape.SEGMENT;
-        if (type == EntityType.BEE) return HeadShape.BEE;
-        if (type == EntityType.HAPPY_GHAST) return HeadShape.HAPPY_GHAST;
-        if (type == EntityType.SQUID || type == EntityType.GLOW_SQUID) return HeadShape.SQUID;
+        if (type == EntityTypes.WARDEN) return HeadShape.WARDEN;
+        if (type == EntityTypes.WITCH) return HeadShape.WITCH;
+        if (type == EntityTypes.WITHER) return HeadShape.WITHER;
+        if (type == EntityTypes.GUARDIAN || type == EntityTypes.ELDER_GUARDIAN) return HeadShape.GUARDIAN;
+        if (type == EntityTypes.SLIME) return HeadShape.SLIME;
+        if (type == EntityTypes.MAGMA_CUBE) return HeadShape.MAGMA;
+        if (type == EntityTypes.SILVERFISH || type == EntityTypes.ENDERMITE) return HeadShape.SEGMENT;
+        if (type == EntityTypes.BEE) return HeadShape.BEE;
+        if (type == EntityTypes.HAPPY_GHAST) return HeadShape.HAPPY_GHAST;
+        if (type == EntityTypes.SQUID || type == EntityTypes.GLOW_SQUID) return HeadShape.SQUID;
         if (hasFishProfile(type)) return HeadShape.FISH_PROFILE;
-        if (type == EntityType.GHAST || type == EntityType.STRIDER) return HeadShape.BODY;
-        if (type == EntityType.NAUTILUS || type == EntityType.ZOMBIE_NAUTILUS) return HeadShape.NAUTILUS;
+        if (type == EntityTypes.GHAST || type == EntityTypes.STRIDER) return HeadShape.BODY;
+        if (type == EntityTypes.NAUTILUS || type == EntityTypes.ZOMBIE_NAUTILUS) return HeadShape.NAUTILUS;
         if (state instanceof GoatRenderState goat && (!goat.hasLeftHorn || !goat.hasRightHorn)) {
             if (!goat.hasLeftHorn && !goat.hasRightHorn) return HeadShape.GOAT_NO_HORNS;
             return goat.hasLeftHorn ? HeadShape.GOAT_LEFT_HORN : HeadShape.GOAT_RIGHT_HORN;
@@ -477,14 +487,14 @@ final class EntityIcons {
         // Model parts may still be animated from world rendering. Use their baked neutral pose
         // during traversal, then restore it so this HUD does not change how entities render.
         var parts = root.getAllParts();
-        // ModelPart.storePose() omits scale in 1.21.11.
+        // ModelPart.storePose() omits scale.
         var poses = parts.stream().map(part -> new PartPose(part.x, part.y, part.z,
                 part.xRot, part.yRot, part.zRot, part.xScale, part.yScale, part.zScale)).toList();
         List<Face> faces = new ArrayList<>();
         PoseStack view = new PoseStack();
         // A small tilt keeps horizontal fins (especially the pufferfish's) from disappearing edge-on.
-        if (shape == HeadShape.FISH_PROFILE) view.mulPose(Axis.XP.rotationDegrees(12));
-        if (shape.yaw != 0) view.mulPose(Axis.YP.rotationDegrees(shape.yaw));
+        if (shape == HeadShape.FISH_PROFILE) view.rotateDegrees(Axis.XP, 12);
+        if (shape.yaw != 0) view.rotateDegrees(Axis.YP, shape.yaw);
         try {
             parts.forEach(ModelPart::resetPose);
             root.visit(view, (pose, path, index, cube) -> {
@@ -711,11 +721,11 @@ final class EntityIcons {
     }
 
     private record Layer(Identifier texture, Portrait portrait, int color) {
-        void draw(GuiGraphics gui, Minecraft client, int left, int top, int side, Bounds framing) {
+        void draw(GuiGraphicsExtractor gui, Minecraft client, int left, int top, int side, Bounds framing) {
             draw(gui, client, left, top, side, framing, portrait.axisAlignedFace ? RECT_PORTRAIT : PROJECTED_PORTRAIT, 1f, 0);
         }
 
-        void draw(GuiGraphics gui, Minecraft client, int left, int top, int side, Bounds framing, RenderPipeline pipeline,
+        void draw(GuiGraphicsExtractor gui, Minecraft client, int left, int top, int side, Bounds framing, RenderPipeline pipeline,
                   float minAspect, int rounding) {
             Matrix3x2f pose = new Matrix3x2f(gui.pose());
             ScreenRectangle clip = gui.scissorStack.peek();
@@ -734,7 +744,7 @@ final class EntityIcons {
             pose.translate(left + (side - (framing.x0 + framing.x1) * scaleX) / 2f,
                     top + (side - (framing.y0 + framing.y1) * scaleY) / 2f).scale(scaleX, scaleY);
             var setup = HudQuads.pixelTexture(client, texture);
-            gui.guiRenderState.submitGuiElement(new FaceRender(portrait.faces, pose, setup, clip, bounds, color,
+            gui.guiRenderState.addGuiElement(new FaceRender(portrait.faces, pose, setup, clip, bounds, color,
                     pipeline, framing, rounding / 100f, scaleX, scaleY));
         }
     }

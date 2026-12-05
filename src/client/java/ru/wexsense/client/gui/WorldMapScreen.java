@@ -2,12 +2,14 @@ package ru.wexsense.client.gui;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.cursor.CursorTypes;
+import org.lwjgl.sdl.SDLMouse;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -20,7 +22,6 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.levelgen.Heightmap;
-import org.lwjgl.glfw.GLFW;
 import ru.wexsense.client.WexSenseClient;
 import ru.wexsense.client.config.ConfigStore.DeathMark;
 import ru.wexsense.client.config.ConfigStore.MapView;
@@ -153,7 +154,7 @@ public final class WorldMapScreen extends Screen {
     }
 
     @Override public boolean isPauseScreen() { return false; }
-    @Override public void renderBackground(GuiGraphics gui, int x, int y, float delta) { }
+    @Override public void extractBackground(GuiGraphicsExtractor gui, int x, int y, float delta) { }
 
     @Override public void tick() {
         tick++;
@@ -184,7 +185,7 @@ public final class WorldMapScreen extends Screen {
         }
     }
 
-    @Override public void render(GuiGraphics gui, int mouseX, int mouseY, float delta) {
+    @Override public void extractRenderState(GuiGraphicsExtractor gui, int mouseX, int mouseY, float delta) {
         long now = System.nanoTime();
         elapsedMs = previousFrame == 0 ? 0 : Math.min(50, (now - previousFrame) / 1_000_000f);
         previousFrame = now;
@@ -238,7 +239,7 @@ public final class WorldMapScreen extends Screen {
         }
     }
 
-    private void drawStatus(GuiGraphics gui, Viewport v, float ui, float px, float py) {
+    private void drawStatus(GuiGraphicsExtractor gui, Viewport v, float ui, float px, float py) {
         double targetX = v.worldX(px), targetZ = v.worldZ(py);
         double weight = -Math.expm1(-elapsedMs / 62.0);
         if (!Double.isFinite(cursorX) || Math.abs(targetX - cursorX) > v.width() / v.zoom()
@@ -292,7 +293,7 @@ public final class WorldMapScreen extends Screen {
         return Math.abs(before - target) < .015 ? target : before + (target - before) * weight;
     }
 
-    private void status(GuiGraphics gui, String text, float x, float y, float w, float h, float size) {
+    private void status(GuiGraphicsExtractor gui, String text, float x, float y, float w, float h, float size) {
         renderer.glassPlate(gui, x, y, w, h, h * .5f, PLATE);
         float natural = renderer.tabularWidth(text, size);
         float scaled = size * Math.min(1, (w - h * .68f) / natural);
@@ -300,7 +301,7 @@ public final class WorldMapScreen extends Screen {
         renderer.tabularText(gui, text, x + (w - width) * .5f, y + (h - scaled * 1.18f) * .5f, scaled, INK);
     }
 
-    private void statusText(GuiGraphics gui, String text, float x, float y, float w, float h, float size, float opacity) {
+    private void statusText(GuiGraphicsExtractor gui, String text, float x, float y, float w, float h, float size, float opacity) {
         float natural = renderer.textWidth(text, size);
         if (natural == 0 || opacity <= 0) return;
         float scaled = size * Math.min(1, (w - h * .68f) / natural);
@@ -345,13 +346,13 @@ public final class WorldMapScreen extends Screen {
             var state = level.getBlockState(biomeProbe.set(x, y, z));
             if (!state.getFluidState().isEmpty()) return y + 1;
             if (state.getRenderShape() != RenderShape.MODEL) continue;
-            if (state.is(BlockTags.LEAVES) || state.blocksMotion() || state.is(Blocks.SNOW)
+            if (state.is(BlockTags.LEAVES) || state.is(BlockTags.BLOCKS_MOTION_IN_HEIGHTMAP) || state.is(Blocks.SNOW)
                     || state.getBlock() instanceof SlabBlock) return y + 1;
         }
         return level.getMinY();
     }
 
-    private void drawContent(GuiGraphics gui, Viewport v, float ui, float side, Marker hovered, Settings s) {
+    private void drawContent(GuiGraphicsExtractor gui, Viewport v, float ui, float side, Marker hovered, Settings s) {
         if (source == null) return;
         boolean activeTerrain = showsCurrentTerrain();
         float delta = minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(true);
@@ -423,7 +424,7 @@ public final class WorldMapScreen extends Screen {
         return MenuScreen.text("deaths.entry", dates.format(java.time.Instant.ofEpochMilli(death.time)), MarkerScreens.reason(death)).getString();
     }
 
-    private Tool drawTools(GuiGraphics gui, Viewport v, float ui, float mx, float my) {
+    private Tool drawTools(GuiGraphicsExtractor gui, Viewport v, float ui, float mx, float my) {
         Tool hovered = toolAt(v, mx, my);
         for (Tool tool : TOOLS) {
             Rect r = toolRect(v, tool);
@@ -452,7 +453,7 @@ public final class WorldMapScreen extends Screen {
         return toolAt(v, x, y) == null && (!WexSenseClient.config().active().compass || !WorldMapRenderer.overCompass(x, y, ui(v)));
     }
 
-    private void tooltip(GuiGraphics gui, Viewport v, float ui, String message, float x, float y, boolean interactive) {
+    private void tooltip(GuiGraphicsExtractor gui, Viewport v, float ui, String message, float x, float y, boolean interactive) {
         if (message.isBlank()) return;
         if (interactive) gui.requestCursor(CursorTypes.POINTING_HAND);
         gui.nextStratum();
@@ -527,7 +528,7 @@ public final class WorldMapScreen extends Screen {
         return new Rect(box.x + 10 * ui, box.y + (49 + (h + 4) * index) * ui, box.w - 20 * ui, h * ui);
     }
 
-    private void drawPanel(GuiGraphics gui, Viewport v, float ui, float mx, float my) {
+    private void drawPanel(GuiGraphicsExtractor gui, Viewport v, float ui, float mx, float my) {
         Rect box = panelRect(v);
         if (panel == Panel.MARKER) {
             drawMarkerMenu(gui, v, box, ui, mx, my);
@@ -585,7 +586,7 @@ public final class WorldMapScreen extends Screen {
         return new Rect(box.x + 5 * ui, box.y + (5 + index * 36) * ui, box.w - 10 * ui, 36 * ui);
     }
 
-    private void drawMarkerMenu(GuiGraphics gui, Viewport v, Rect box, float ui, float mx, float my) {
+    private void drawMarkerMenu(GuiGraphicsExtractor gui, Viewport v, Rect box, float ui, float mx, float my) {
         Marker mark = contextMarker;
         renderer.glassPlate(gui, box.x, box.y, box.w, box.h, 15 * ui, POPUP);
         if (mark == null) {
@@ -613,7 +614,7 @@ public final class WorldMapScreen extends Screen {
         if (blocked != null) tooltip(gui, v, ui, unavailable.getString(), box.x + box.w + 8 * ui, blocked.y, false);
     }
 
-    private void drawContextRow(GuiGraphics gui, Rect row, float ui, float mx, float my, Component label) {
+    private void drawContextRow(GuiGraphicsExtractor gui, Rect row, float ui, float mx, float my, Component label) {
         if (row.has(mx, my)) {
             renderer.glassPlate(gui, row.x, row.y, row.w, row.h, 9 * ui, HOVER);
             gui.requestCursor(CursorTypes.POINTING_HAND);
@@ -629,13 +630,13 @@ public final class WorldMapScreen extends Screen {
         return new Rect(box.x + box.w - w - 10 * ui, box.y + 107 * ui, w, 42 * ui);
     }
 
-    private void panelButton(GuiGraphics gui, Rect r, float ui, float mx, float my, String label) {
+    private void panelButton(GuiGraphicsExtractor gui, Rect r, float ui, float mx, float my, String label) {
         renderer.glassPlate(gui, r.x, r.y, r.w, r.h, 12 * ui, r.has(mx, my) ? HOVER : ACTIVE);
         float size = 19 * ui;
         renderer.text(gui, label, r.x + (r.w - renderer.textWidth(label, size)) * .5f, r.y + (r.h - size * 1.14f) * .5f, size, INK);
     }
 
-    private void setting(GuiGraphics gui, Rect r, float ui, float mx, float my, int index, boolean on) {
+    private void setting(GuiGraphicsExtractor gui, Rect r, float ui, float mx, float my, int index, boolean on) {
         renderer.glassPlate(gui, r.x, r.y, r.w, r.h, 11 * ui, r.has(mx, my) ? HOVER : PLATE);
         String title = text("setting." + SWITCH_KEYS[index]).getString();
         renderer.text(gui, fit(title, 20 * ui, r.w - 66 * ui), r.x + 11 * ui, r.y + 11 * ui, 20 * ui, INK);
@@ -648,7 +649,7 @@ public final class WorldMapScreen extends Screen {
                 ARGB.srgbLerp(progress, SECONDARY, INK));
     }
 
-    private void previewGrid(GuiGraphics gui, Rect r, float ui, float mx, float my, int grid) {
+    private void previewGrid(GuiGraphicsExtractor gui, Rect r, float ui, float mx, float my, int grid) {
         renderer.glassPlate(gui, r.x, r.y, r.w, r.h, 11 * ui, r.has(mx, my) ? HOVER : PLATE);
         if (r.has(mx, my) || previewGridDragging) gui.requestCursor(CursorTypes.POINTING_HAND);
         float size = 20 * ui, inset = 11 * ui;
@@ -682,13 +683,13 @@ public final class WorldMapScreen extends Screen {
     @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         double x = event.x() * dpi(), y = event.y() * dpi();
         Viewport v = viewport();
-        boolean middle = event.button() == GLFW.GLFW_MOUSE_BUTTON_MIDDLE;
+        boolean middle = event.button() == InputConstants.MOUSE_BUTTON_MIDDLE;
         if (!middle) deletion.clear();
         if (preview != null) {
-            if (event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT && preview.click(v, ui(v), x, y)) closePreview();
+            if (event.button() == InputConstants.MOUSE_BUTTON_LEFT && preview.click(v, ui(v), x, y)) closePreview();
             return true;
         }
-        if (event.button() == GLFW.GLFW_MOUSE_BUTTON_RIGHT && (panel == Panel.NONE || panel == Panel.MARKER) && mapPointer(v, x, y)) {
+        if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT && (panel == Panel.NONE || panel == Panel.MARKER) && mapPointer(v, x, y)) {
             Marker mark = pickMarker(v, x, y);
             if (mark == null) {
                 int bx = floorBlock(v.worldX(x)), bz = floorBlock(v.worldZ(y));
@@ -704,7 +705,7 @@ public final class WorldMapScreen extends Screen {
             setPanel(Panel.MARKER);
             return true;
         }
-        if (event.button() != GLFW.GLFW_MOUSE_BUTTON_LEFT && !middle) return false;
+        if (event.button() != InputConstants.MOUSE_BUTTON_LEFT && !middle) return false;
         if (middle) {
             Marker mark = panel == Panel.NONE && mapPointer(v, x, y) && WexSenseClient.config().active().smartWheel
                     ? pickMarker(v, x, y) : null;
@@ -712,14 +713,14 @@ public final class WorldMapScreen extends Screen {
         }
         Tool tool = toolAt(v, x, y);
         if (tool != null) {
-            if (event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) use(tool, v);
+            if (event.button() == InputConstants.MOUSE_BUTTON_LEFT) use(tool, v);
         } else if (panel != Panel.NONE) {
-            if (panel == Panel.COORDS && event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT
+            if (panel == Panel.COORDS && event.button() == InputConstants.MOUSE_BUTTON_LEFT
                     && row(panelRect(v), ui(v), 0, 43).has(x, y)) {
                 coordinates.press(renderer, x, event.hasShiftDown(), doubleClick);
                 return true;
             }
-            if (event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) clickPanel(v, x, y);
+            if (event.button() == InputConstants.MOUSE_BUTTON_LEFT) clickPanel(v, x, y);
         } else if (mapPointer(v, x, y)) {
             dragging = true;
         }
@@ -728,23 +729,22 @@ public final class WorldMapScreen extends Screen {
 
     @Override public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
         if (preview != null) {
-            if (event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+            if (event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
                 if (previewCursorWrapped) {
                     previewCursorWrapped = false;
                     return true;
                 }
                 int dpi = dpi();
                 double scale = dpi / ui(viewport());
-                var window = minecraft.getWindow();
-                boolean shift = InputConstants.isKeyDown(window, GLFW.GLFW_KEY_LEFT_SHIFT)
-                        || InputConstants.isKeyDown(window, GLFW.GLFW_KEY_RIGHT_SHIFT);
+                boolean shift = InputConstants.isKeyDown(InputConstants.KEY_LSHIFT)
+                        || InputConstants.isKeyDown(InputConstants.KEY_RSHIFT);
                 if (preview.drag(dx * scale, dy * scale, shift)) {
-                    wrapPreviewCursor(event.x() * dpi, event.y() * dpi);
+                    wrapPreviewCursor(event.x(), event.y());
                 }
             }
             return true;
         }
-        if (previewGridDragging && event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+        if (previewGridDragging && event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
             updatePreviewGrid(viewport(), event.x() * dpi());
             return true;
         }
@@ -757,13 +757,18 @@ public final class WorldMapScreen extends Screen {
         return true;
     }
 
-    private void wrapPreviewCursor(double x, double y) {
+    private void wrapPreviewCursor(double guiX, double guiY) {
         var window = minecraft.getWindow();
-        double wrappedX = x <= 0 ? window.getWidth() - 2 : x >= window.getWidth() - 1 ? 1 : x;
-        double wrappedY = y <= 0 ? window.getHeight() - 2 : y >= window.getHeight() - 1 ? 1 : y;
+        int width = window.getScreenWidth(), height = window.getScreenHeight();
+        if (width < 3 || height < 3) return;
+        // SDL wants window coordinates, not the framebuffer pixels used to draw the map.
+        double x = guiX * width / window.getGuiScaledWidth();
+        double y = guiY * height / window.getGuiScaledHeight();
+        double wrappedX = x <= 0 ? width - 2 : x >= width - 1 ? 1 : x;
+        double wrappedY = y <= 0 ? height - 2 : y >= height - 1 ? 1 : y;
         if (wrappedX == x && wrappedY == y) return;
         previewCursorWrapped = true;
-        GLFW.glfwSetCursorPos(window.handle(), wrappedX, wrappedY);
+        SDLMouse.SDL_WarpMouseInWindow(window.handle(), (float) wrappedX, (float) wrappedY);
     }
 
     @Override public boolean mouseReleased(MouseButtonEvent event) {
@@ -780,8 +785,8 @@ public final class WorldMapScreen extends Screen {
     @Override public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
         if (!Double.isFinite(vertical) || vertical == 0) return false;
         deletion.clear();
-        boolean control = InputConstants.isKeyDown(minecraft.getWindow(), GLFW.GLFW_KEY_LEFT_CONTROL)
-                || InputConstants.isKeyDown(minecraft.getWindow(), GLFW.GLFW_KEY_RIGHT_CONTROL);
+        boolean control = InputConstants.isKeyDown(InputConstants.KEY_LCONTROL)
+                || InputConstants.isKeyDown(InputConstants.KEY_RCONTROL);
         int slice = control ? sliceScroll(vertical, minecraft.options.mouseWheelSensitivity().get()) : 0;
         if (preview != null) { preview.scroll(vertical, slice); return true; }
         Viewport v = viewport();
@@ -802,21 +807,21 @@ public final class WorldMapScreen extends Screen {
         deletion.clear();
         int key = event.key();
         if (preview != null) {
-            if (key == GLFW.GLFW_KEY_ESCAPE || WexSenseClient.matchesWorldMapKey(event)) closePreview();
+            if (key == InputConstants.KEY_ESCAPE || WexSenseClient.matchesWorldMapKey(event)) closePreview();
             else preview.key(key);
             return true;
         }
-        if (key == GLFW.GLFW_KEY_ESCAPE && panel != Panel.NONE) {
+        if (key == InputConstants.KEY_ESCAPE && panel != Panel.NONE) {
             setPanel(Panel.NONE);
             return true;
         }
         if (coordinates != null) {
-            if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) { centerOnInput(); return true; }
+            if (key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER) { centerOnInput(); return true; }
             if (coordinates.keyPressed(event)) return true;
         }
         if (WexSenseClient.matchesWorldMapKey(event)) { onClose(); return true; }
-        if (caveY != null && (key == GLFW.GLFW_KEY_PAGE_UP || key == GLFW.GLFW_KEY_PAGE_DOWN)) {
-            changeCave(caveY + (key == GLFW.GLFW_KEY_PAGE_UP ? FLOOR_STEP : -FLOOR_STEP));
+        if (caveY != null && (key == InputConstants.KEY_PAGEUP || key == InputConstants.KEY_PAGEDOWN)) {
+            changeCave(caveY + (key == InputConstants.KEY_PAGEUP ? FLOOR_STEP : -FLOOR_STEP));
             return true;
         }
         return super.keyPressed(event);
@@ -891,7 +896,7 @@ public final class WorldMapScreen extends Screen {
         if (mark == null) {
             boolean current = showsCurrentTerrain();
             if (current && contextRow(box, ui, 0).has(x, y)) {
-                minecraft.setScreen(MarkerScreens.createAt(this, markerPosition));
+                minecraft.gui.setScreen(MarkerScreens.createAt(this, markerPosition));
             } else if (contextRow(box, ui, current ? 1 : 0).has(x, y)) {
                 int chunkX = markerPosition.getX() >> 4, chunkZ = markerPosition.getZ() >> 4;
                 int grid = WexSenseClient.config().active().worldMapPreviewGrid;
@@ -908,7 +913,7 @@ public final class WorldMapScreen extends Screen {
         for (MarkerAction action : MARKER_ACTIONS) {
             if (!markerRow(box, ui, action).has(x, y)) continue;
             switch (action) {
-                case EDIT -> minecraft.setScreen(MarkerScreens.editFromMap(minecraft, this, mark));
+                case EDIT -> minecraft.gui.setScreen(MarkerScreens.editFromMap(minecraft, this, mark));
                 case PIN -> {
                     WexSenseClient.config().saveMarker(mark, mark.enabled, !mark.pinned);
                     setPanel(Panel.NONE);
@@ -918,7 +923,7 @@ public final class WorldMapScreen extends Screen {
                     setPanel(Panel.NONE);
                 }
                 case TELEPORT -> MarkerScreens.teleport(minecraft, mark.world, mark.dimension, mark.x, mark.y, mark.z);
-                case DELETE -> minecraft.setScreen(MarkerScreens.deleteFromMap(minecraft, this, mark));
+                case DELETE -> minecraft.gui.setScreen(MarkerScreens.deleteFromMap(minecraft, this, mark));
             }
             return;
         }
@@ -1075,5 +1080,5 @@ public final class WorldMapScreen extends Screen {
         saveView();
         if (renderer != null) renderer.close();
     }
-    @Override public void onClose() { minecraft.setScreen(parent); }
+    @Override public void onClose() { minecraft.gui.setScreen(parent); }
 }

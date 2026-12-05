@@ -1,5 +1,5 @@
 plugins {
-	id 'net.fabricmc.fabric-loom-remap' version "${loom_version}"
+	id 'net.fabricmc.fabric-loom' version "${loom_version}"
 	id 'maven-publish'
 }
 
@@ -25,29 +25,11 @@ loom {
 dependencies {
 	// To change the versions see the gradle.properties file
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
-	mappings loom.officialMojangMappings()
-	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
 
-	// Client HUD, resource loading, and lifecycle hooks require Fabric API.
-	modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
-	modCompileOnly('com.terraformersmc:modmenu:17.0.1') { transitive = false }
-}
-
-if (file('src/gametest').isDirectory()) {
-	fabricApi.configureTests {
-		createSourceSet = true
-		modId = 'wexsensemap_gametest'
-		enableGameTests = false
-		clearRunDirectory = false
-	}
-
-	tasks.register('offlineChecks', JavaExec) {
-		group = 'verification'
-		description = 'Runs minimap checks without launching Minecraft or opening a window.'
-		classpath = sourceSets.gametest.runtimeClasspath
-		mainClass = 'ru.wexsense.client.render.OfflineChecks'
-		systemProperty 'java.awt.headless', 'true'
-	}
+	// Fabric API. This is technically optional, but you probably want it anyway.
+	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+	clientCompileOnly('com.terraformersmc:modmenu:21.0.2') { transitive = false }
 }
 
 processResources {
@@ -63,17 +45,14 @@ processResources {
 }
 
 tasks.withType(JavaCompile).configureEach {
-	it.options.release = 21
+	it.options.release = 25
 }
 
 java {
-	// Loom will automatically attach sourcesJar to a RemapSourcesJar task and to the "build" task
-	// if it is present.
-	// If you remove this line, sources will not be generated.
 	withSourcesJar()
 
-	sourceCompatibility = JavaVersion.VERSION_21
-	targetCompatibility = JavaVersion.VERSION_21
+	sourceCompatibility = JavaVersion.VERSION_25
+	targetCompatibility = JavaVersion.VERSION_25
 }
 
 jar {

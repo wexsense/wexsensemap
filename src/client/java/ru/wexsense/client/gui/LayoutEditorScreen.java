@@ -2,14 +2,13 @@ package ru.wexsense.client.gui;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.cursor.CursorTypes;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
-import org.lwjgl.glfw.GLFW;
 import ru.wexsense.client.WexSenseClient;
 import ru.wexsense.client.config.ConfigStore;
 import ru.wexsense.client.config.ConfigStore.Corner;
@@ -77,7 +76,7 @@ public final class LayoutEditorScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics gui, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor gui, int mouseX, int mouseY, float delta) {
         Layout layout = MinimapHud.layout(minecraft, draft);
         var window = minecraft.getWindow();
         int scale = window.getGuiScale();
@@ -115,7 +114,7 @@ public final class LayoutEditorScreen extends Screen {
         gui.pose().pushMatrix().scale(1f / scale);
         int x = layout.x(), y = layout.y(), size = layout.size();
         if (!preview) gui.fill(x, y, x + size, y + size, 0xcf20252d);
-        gui.renderOutline(x, y, size, size, moving || resizing != null || canGrab ? 0xffffffff : 0x80ffffff);
+        gui.outline(x, y, size, size, moving || resizing != null || canGrab ? 0xffffffff : 0x80ffffff);
         for (Handle handle : Handle.values()) drawHandle(gui, layout, handle, handle == hovered || handle == resizing);
         gui.pose().popMatrix();
         if (resizing != null || hovered != null) gui.requestCursor(CursorTypes.CROSSHAIR);
@@ -126,7 +125,7 @@ public final class LayoutEditorScreen extends Screen {
         int yText = drawPanelLines(gui, statusLines, panelTop + PANEL_PADDING, 0xffffffff) + GAP;
         yText = drawPanelLines(gui, hintLines, yText, 0xffffffff) + 2;
         drawPanelLines(gui, snapLines, yText, MenuScreen.SECONDARY);
-        super.render(gui, mouseX, mouseY, delta);
+        super.extractRenderState(gui, mouseX, mouseY, delta);
     }
 
     private boolean measurePanel(int size) {
@@ -140,19 +139,19 @@ public final class LayoutEditorScreen extends Screen {
         return oldHeight != panelHeight;
     }
 
-    private int drawPanelLines(GuiGraphics gui, List<FormattedCharSequence> lines, int y, int color) {
+    private int drawPanelLines(GuiGraphicsExtractor gui, List<FormattedCharSequence> lines, int y, int color) {
         for (var line : lines) {
-            gui.drawCenteredString(font, line, width / 2, y, color);
+            gui.centeredText(font, line, width / 2, y, color);
             y += font.lineHeight + 1;
         }
         return y;
     }
 
-    private static void drawGuide(GuiGraphics gui, int x0, int y0, int x1, int y1, boolean active) {
+    private static void drawGuide(GuiGraphicsExtractor gui, int x0, int y0, int x1, int y1, boolean active) {
         gui.fill(x0, y0, x1, y1, active ? GUIDE : 0x578ca4b8);
     }
 
-    private static void drawHandle(GuiGraphics gui, Layout rect, Handle handle, boolean hovered) {
+    private static void drawHandle(GuiGraphicsExtractor gui, Layout rect, Handle handle, boolean hovered) {
         int x = handle.x(rect), y = handle.y(rect);
         int dx = -handle.sx, dy = -handle.sy;
         int outerX = x + dx * HANDLE, outerY = y + dy * HANDLE;
@@ -175,7 +174,7 @@ public final class LayoutEditorScreen extends Screen {
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         if (super.mouseClicked(event, doubleClick)) return true;
-        if (event.button() != GLFW.GLFW_MOUSE_BUTTON_LEFT) return false;
+        if (event.button() != InputConstants.MOUSE_BUTTON_LEFT) return false;
         Layout layout = MinimapHud.layout(minecraft, draft);
         int scale = minecraft.getWindow().getGuiScale();
         double x = event.x() * scale, y = event.y() * scale;
@@ -199,7 +198,7 @@ public final class LayoutEditorScreen extends Screen {
 
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
-        if ((!moving && resizing == null) || event.button() != GLFW.GLFW_MOUSE_BUTTON_LEFT) return super.mouseDragged(event, dx, dy);
+        if ((!moving && resizing == null) || event.button() != InputConstants.MOUSE_BUTTON_LEFT) return super.mouseDragged(event, dx, dy);
         var window = minecraft.getWindow();
         int scale = window.getGuiScale();
         double x = event.x() * scale - grabX, y = event.y() * scale - grabY;
@@ -222,8 +221,8 @@ public final class LayoutEditorScreen extends Screen {
 
         int size = MinimapHud.layout(minecraft, draft).size();
         int maxX = w - size - 2 * inset, maxY = h - size - 2 * inset;
-        boolean snap = !InputConstants.isKeyDown(window, GLFW.GLFW_KEY_LEFT_SHIFT)
-                && !InputConstants.isKeyDown(window, GLFW.GLFW_KEY_RIGHT_SHIFT);
+        boolean snap = !InputConstants.isKeyDown(InputConstants.KEY_LSHIFT)
+                && !InputConstants.isKeyDown(InputConstants.KEY_RSHIFT);
         Snap sx = snap(x - inset, maxX, snap ? scale * 5 : 0), sy = snap(y - inset, maxY, snap ? scale * 5 : 0);
         guideX = sx.snapped;
         guideY = sy.snapped;
@@ -257,7 +256,7 @@ public final class LayoutEditorScreen extends Screen {
 
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
-        if ((moving || resizing != null) && event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+        if ((moving || resizing != null) && event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
             endDrag();
             return true;
         }
@@ -300,7 +299,7 @@ public final class LayoutEditorScreen extends Screen {
 
     @Override
     public void onClose() {
-        minecraft.setScreen(parent);
+        minecraft.gui.setScreen(parent);
     }
 
     private record Snap(int position, boolean center, boolean snapped) { }

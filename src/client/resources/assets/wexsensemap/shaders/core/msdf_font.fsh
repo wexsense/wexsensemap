@@ -1,31 +1,24 @@
 #version 330
+#extension GL_ARB_separate_shader_objects : require
 
 // SPDX-License-Identifier: MIT
 // The distance reconstruction uses the msdfgen reference example (Viktor Chlumsky).
 // See META-INF/licenses/msdfgen-MIT.txt.
 
-layout(std140) uniform DynamicTransforms {
-    mat4 ModelViewMat;
-    vec4 ColorModulator;
-    vec3 ModelOffset;
-    mat4 TextureMat;
-};
-layout(std140) uniform Projection {
-    mat4 ProjMat;
-};
+#include <minecraft:dynamictransforms.glsl>
 
 #ifdef CLIP_TO_MAP
-#moj_import <wexsensemap:vendored/mre_rounding.glsl>
-#moj_import <wexsensemap:map_caption_clip.glsl>
+#include <wexsensemap:vendored/mre_rounding.glsl>
+#include <wexsensemap:map_caption_clip.glsl>
 #endif
 
 uniform sampler2D Sampler0;
 
-in vec2 texCoord0;
-in vec4 vertexColor;
-in vec2 panelUv;
+layout(location = 0) in vec2 texCoord0;
+layout(location = 1) in vec4 vertexColor;
+layout(location = 3) in vec2 panelUv;
 
-out vec4 fragColor;
+layout(location = 0) out vec4 fragColor;
 
 // Matches the -pxrange argument used for the Inter atlases.
 const float DISTANCE_RANGE = 4.0;
@@ -35,8 +28,8 @@ float median(float r, float g, float b) {
 }
 
 float coverage(vec2 uv, float pixelRange) {
-    vec3 sample = texture(Sampler0, uv).rgb;
-    return clamp((median(sample.r, sample.g, sample.b) - 0.5) * pixelRange + 0.5, 0.0, 1.0);
+    vec3 msdfSample = texture(Sampler0, uv).rgb;
+    return clamp((median(msdfSample.r, msdfSample.g, msdfSample.b) - 0.5) * pixelRange + 0.5, 0.0, 1.0);
 }
 
 void main() {

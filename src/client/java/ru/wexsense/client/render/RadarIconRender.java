@@ -1,17 +1,18 @@
 package ru.wexsense.client.render;
 
-import com.mojang.blaze3d.pipeline.BlendFunction;
-import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.pipeline.BlendFunction;
+import com.mojang.renderpearl.api.pipeline.ColorTargetState;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.blaze3d.vertex.VertexFormat;
-import com.mojang.blaze3d.vertex.VertexFormatElement;
+import com.mojang.renderpearl.api.vertex.VertexFormat;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.render.TextureSetup;
-import net.minecraft.client.gui.render.state.BlitRenderState;
-import net.minecraft.client.gui.render.state.GuiElementRenderState;
-import net.minecraft.client.gui.render.state.GuiItemRenderState;
+import net.minecraft.client.renderer.state.gui.BlitRenderState;
+import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
+import net.minecraft.client.renderer.state.gui.GuiItemRenderState;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.item.TrackingItemStackRenderState;
 import net.minecraft.world.item.ItemDisplayContext;
@@ -21,15 +22,7 @@ import org.joml.Matrix3x2fc;
 import ru.wexsense.client.WexSenseClient;
 
 public final class RadarIconRender {
-    private static final VertexFormat FORMAT = VertexFormat.builder()
-            .add("Position", VertexFormatElement.POSITION)
-            .add("UV0", VertexFormatElement.UV0)
-            .add("Color", VertexFormatElement.COLOR)
-            .add("UV1", VertexFormatElement.UV1)
-            .add("UV2", VertexFormatElement.UV2)
-            .add("Normal", VertexFormatElement.NORMAL)
-            .padding(1)
-            .build();
+    private static final VertexFormat FORMAT = MapClip.FORMAT;
     static final RenderPipeline RECT_PORTRAIT = RenderPipelines.register(pipeline("radar_rect_portrait").build());
     static final RenderPipeline PLAYER_PORTRAIT = RenderPipelines.register(pipeline("radar_player_portrait")
             .withShaderDefine("RADAR_SKIN_OVERLAY")
@@ -43,7 +36,7 @@ public final class RadarIconRender {
             .build());
     private static final RenderPipeline ITEM = RenderPipelines.register(pipeline("radar_item")
             .withShaderDefine("RADAR_PREMULTIPLIED")
-            .withBlend(BlendFunction.TRANSLUCENT_PREMULTIPLIED_ALPHA)
+            .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT_PREMULTIPLIED_ALPHA))
             .build());
 
     private RadarIconRender() { }
@@ -53,15 +46,15 @@ public final class RadarIconRender {
                 .withLocation(WexSenseClient.id("pipeline/" + name))
                 .withVertexShader(WexSenseClient.id("core/radar_portrait"))
                 .withFragmentShader(WexSenseClient.id("core/radar_portrait"))
-                .withVertexFormat(FORMAT, VertexFormat.Mode.QUADS);
+                .withVertexBinding(0, FORMAT).withPrimitiveTopology(PrimitiveTopology.QUADS);
     }
 
-    static void drawItem(GuiGraphics gui, Minecraft client, ItemStack stack, int side, int seed) {
+    static void drawItem(GuiGraphicsExtractor gui, Minecraft client, ItemStack stack, int side, int seed) {
         if (stack.isEmpty()) return;
         var model = new TrackingItemStackRenderState();
         client.getItemModelResolver().updateForTopItem(model, stack, ItemDisplayContext.GUI, client.level, null, seed);
         var pose = new ItemPose(gui.pose(), side);
-        gui.guiRenderState.submitItem(new GuiItemRenderState(stack.getItem().getName().toString(), pose, model,
+        gui.guiRenderState.addItem(new GuiItemRenderState(pose, model,
                 0, 0, gui.scissorStack.peek()));
     }
 

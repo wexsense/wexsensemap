@@ -1,26 +1,27 @@
 #version 330
+#extension GL_ARB_separate_shader_objects : require
 
-#moj_import <minecraft:dynamictransforms.glsl>
-#moj_import <wexsensemap:vendored/mre_rounding.glsl>
+#include <minecraft:dynamictransforms.glsl>
+#include <wexsensemap:vendored/mre_rounding.glsl>
 #if defined(SCENE_GLASS) || defined(TERRAIN_GLASS)
-#moj_import <wexsensemap:vendored/reglass_blur.glsl>
-#moj_import <wexsensemap:hud_caption_glass.glsl>
+#include <wexsensemap:vendored/reglass_blur.glsl>
+#include <wexsensemap:hud_caption_glass.glsl>
 uniform sampler2D Sampler0;
 #endif
 #ifdef OVER_SCENE
-#moj_import <wexsensemap:map_caption_clip.glsl>
+#include <wexsensemap:map_caption_clip.glsl>
 #endif
 
-in vec2 backdropUv;
-in vec2 badgeUv;
-flat in vec4 tint;
-flat in float shade;
-flat in float stroke;
-flat in vec3 outlineTint;
+layout(location = 0) in vec2 backdropUv;
+layout(location = 1) in vec2 badgeUv;
+layout(location = 2) flat in vec4 tint;
+layout(location = 3) flat in float shade;
+layout(location = 4) flat in float stroke;
+layout(location = 5) flat in vec3 outlineTint;
 #ifdef LIQUID_GLASS
-flat in float opacity;
+layout(location = 8) flat in float opacity;
 #endif
-out vec4 fragColor;
+layout(location = 0) out vec4 fragColor;
 
 void main() {
     vec2 outerHalf = 0.5 / max(fwidth(badgeUv), vec2(0.00001));

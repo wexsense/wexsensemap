@@ -1,6 +1,6 @@
 // Adapted from ReGlass program/blur.fsh at 352a67f8ccfbfaa709f60cc354d26ca4a5f3af78.
 // Copyright (c) 2025 ReStudio By RedxAx. MIT; see META-INF/licenses/ReGlass.txt.
-// The cropped HUD target folds the separable kernel into a small 3x3 Gaussian.
+// Fold the separable kernel into a small 3x3 Gaussian.
 vec4 blurBackdrop(sampler2D scene, vec2 uv, vec2 texel) {
     const float centerWeight = 0.40;
     const float sideWeight = 0.30;

@@ -1,11 +1,4 @@
 pluginManagement {
-	resolutionStrategy {
-		eachPlugin {
-			if (requested.id.id == 'net.fabricmc.fabric-loom-remap') {
-				useModule("net.fabricmc:fabric-loom:${requested.version}")
-			}
-		}
-	}
 	repositories {
 		maven {
 			name = 'Fabric'

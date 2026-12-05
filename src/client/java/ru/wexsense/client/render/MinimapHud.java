@@ -1,14 +1,14 @@
 package ru.wexsense.client.render;
 
-import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.VertexFormat;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.render.TextureSetup;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.renderer.RenderPipelines;
@@ -34,7 +34,7 @@ public final class MinimapHud implements AutoCloseable {
                     .withLocation(WexSenseClient.id("pipeline/compass_badge"))
                     .withVertexShader("core/position_tex_color")
                     .withFragmentShader(WexSenseClient.id("core/compass_badge"))
-                    .withVertexFormat(DefaultVertexFormat.POSITION_TEX_COLOR, VertexFormat.Mode.QUADS)
+                    .withVertexBinding(0, DefaultVertexFormat.POSITION_TEX_COLOR).withPrimitiveTopology(PrimitiveTopology.QUADS)
                     .build());
     private static final Identifier CROSS = iconTexture("plus"), DIAMOND = iconTexture("diamond");
     private static final Identifier ARROW = iconTexture("navigation");
@@ -129,10 +129,10 @@ public final class MinimapHud implements AutoCloseable {
         return new Layout(inset + x, inset + y, size);
     }
 
-    public void render(GuiGraphics gui, DeltaTracker time) {
+    public void render(GuiGraphicsExtractor gui, DeltaTracker time) {
         Minecraft client = Minecraft.getInstance();
         Settings settings = WexSenseClient.config().active();
-        if (!settings.enabled || !hasWorld(client) || client.screen instanceof LayoutEditorScreen || client.screen instanceof WorldMapScreen) {
+        if (!settings.enabled || !hasWorld(client) || client.gui.screen() instanceof LayoutEditorScreen || client.gui.screen() instanceof WorldMapScreen) {
             motion.reset();
             return;
         }
@@ -147,13 +147,13 @@ public final class MinimapHud implements AutoCloseable {
         motion.update(center.x, center.z, client.player.getViewYRot(delta), elapsed);
         Layout position = layout(client, settings);
         var window = client.getWindow();
-        Pointer pointer = client.screen instanceof ChatScreen && !client.mouseHandler.isMouseGrabbed()
+        Pointer pointer = client.gui.screen() instanceof ChatScreen && !client.mouseHandler.isMouseGrabbed()
                 ? new Pointer(client.mouseHandler.getScaledXPos(window) * window.getGuiScale(),
                         client.mouseHandler.getScaledYPos(window) * window.getGuiScale()) : null;
         draw(gui, client, settings, position.x, position.y, position.size, delta, false, motion.x, motion.z, motion.yaw, pointer);
     }
 
-    public void renderWaypoints(GuiGraphics gui, DeltaTracker time) {
+    public void renderWaypoints(GuiGraphicsExtractor gui, DeltaTracker time) {
         Minecraft client = Minecraft.getInstance();
         Settings settings = WexSenseClient.config().active();
         if (!showWorldWaypoints(client, settings)) {
@@ -189,8 +189,8 @@ public final class MinimapHud implements AutoCloseable {
     }
 
     private static boolean canControlMap(Minecraft client, Settings settings) {
-        return settings.enabled && hasWorld(client) && !client.options.hideGui && !client.isPaused()
-                && client.screen == null && client.getOverlay() == null && client.isWindowActive()
+        return settings.enabled && hasWorld(client) && !client.gui.hud.isHidden() && !client.isPaused()
+                && client.gui.screen() == null && client.gui.overlay() == null && client.isWindowActive()
                 && client.mouseHandler.isMouseGrabbed();
     }
 
@@ -216,7 +216,7 @@ public final class MinimapHud implements AutoCloseable {
             waypoints.clearAim();
             return true;
         }
-        if (client.screen == null && showWorldWaypoints(client, settings) && !client.isPaused() && client.mouseHandler.isMouseGrabbed()) {
+        if (client.gui.screen() == null && showWorldWaypoints(client, settings) && !client.isPaused() && client.mouseHandler.isMouseGrabbed()) {
             waypoints.middlePress(client, settings);
         } else {
             waypoints.clearAim();
@@ -258,11 +258,11 @@ public final class MinimapHud implements AutoCloseable {
 
     private static boolean showWorldWaypoints(Minecraft client, Settings settings) {
         return settings.enabled && (settings.waypoints || settings.showDeaths(WexSenseClient.worldScope())) && hasWorld(client)
-                && !client.options.hideGui && (client.screen == null || client.screen instanceof ChatScreen) && client.getOverlay() == null
+                && !client.gui.hud.isHidden() && (client.gui.screen() == null || client.gui.screen() instanceof ChatScreen) && client.gui.overlay() == null
                 && client.options.getCameraType().isFirstPerson();
     }
 
-    public boolean renderPreview(GuiGraphics gui, Settings settings, int x, int y, int size, float partialTick,
+    public boolean renderPreview(GuiGraphicsExtractor gui, Settings settings, int x, int y, int size, float partialTick,
                                  double mouseX, double mouseY) {
         Minecraft client = Minecraft.getInstance();
         if (!hasWorld(client) || size < 24) return false;
@@ -278,7 +278,7 @@ public final class MinimapHud implements AutoCloseable {
 
     static float cornerRadius(int size, int rounding) { return size * (rounding / 200f); }
 
-    private void draw(GuiGraphics gui, Minecraft client, Settings settings, int x, int y, int size, float delta,
+    private void draw(GuiGraphicsExtractor gui, Minecraft client, Settings settings, int x, int y, int size, float delta,
                       boolean preview, double playerX, double playerZ, float yaw, Pointer pointer) {
         if (size < 24) return;
         float radius = cornerRadius(size, settings.rounding);
@@ -338,7 +338,7 @@ public final class MinimapHud implements AutoCloseable {
         }
     }
 
-    private Hover drawMarkers(GuiGraphics gui, Minecraft client, Settings settings, MapClip clip,
+    private Hover drawMarkers(GuiGraphicsExtractor gui, Minecraft client, Settings settings, MapClip clip,
                               double mapX, double mapZ, float pixelsPerBlock, float cos, float sin,
                               float markerScale, float delta, HudBadge.Glass waypointGlass, Pointer pointer) {
         float cx = clip.x(), cy = clip.y(), half = clip.half(), radius = clip.radius();
@@ -397,7 +397,7 @@ public final class MinimapHud implements AutoCloseable {
         }
     }
 
-    private void drawCaptions(GuiGraphics gui, Minecraft client, int opacity, MapClip clip,
+    private void drawCaptions(GuiGraphicsExtractor gui, Minecraft client, int opacity, MapClip clip,
                               MapSurface.CaptionGlass glass, int guiScale) {
         if (captions.isEmpty()) return;
         // Names closer to A have priority: draw in reverse alphabetical order so they end up on top,
@@ -430,7 +430,7 @@ public final class MinimapHud implements AutoCloseable {
         return WexSenseClient.id("textures/gui/sprites/hud/" + name + ".png");
     }
 
-    static void drawHeading(GuiGraphics gui, Minecraft client, float cx, float cy, PlayerMarker marker,
+    static void drawHeading(GuiGraphicsExtractor gui, Minecraft client, float cx, float cy, PlayerMarker marker,
                                     float heading, float scale, int tint) {
         Identifier texture = switch (marker) {
             case CROSS -> CROSS;
@@ -449,7 +449,7 @@ public final class MinimapHud implements AutoCloseable {
         }
     }
 
-    private static void drawCompass(GuiGraphics gui, Minecraft client, float cx, float cy, float half, float radius,
+    private static void drawCompass(GuiGraphicsExtractor gui, Minecraft client, float cx, float cy, float half, float radius,
                                     float cos, float sin) {
         int side = Math.clamp(Math.round(half * .12f), 13, 19);
         float size = side * .78f;
@@ -470,7 +470,7 @@ public final class MinimapHud implements AutoCloseable {
         }
     }
 
-    private void drawCoordinates(GuiGraphics gui, Minecraft client, int x, int y, int size) {
+    private void drawCoordinates(GuiGraphicsExtractor gui, Minecraft client, int x, int y, int size) {
         var player = client.player;
         int bx = player.getBlockX(), by = player.getBlockY(), bz = player.getBlockZ();
         if (coords == null || bx != lastX || by != lastY || bz != lastZ) {
@@ -491,8 +491,6 @@ public final class MinimapHud implements AutoCloseable {
     }
 
     @Override public void close() {
-        waypoints.close();
-        mapDistanceScene.close();
         surface.close();
     }
 }

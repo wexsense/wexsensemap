@@ -1,36 +1,69 @@
 package ru.wexsense.client.render;
 
-import com.mojang.blaze3d.opengl.GlDevice;
-import com.mojang.blaze3d.opengl.GlStateManager;
-import com.mojang.blaze3d.opengl.GlTexture;
+import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.textures.GpuTexture;
-import org.lwjgl.opengl.GL30;
+import com.mojang.logging.LogUtils;
+import com.mojang.renderpearl.api.textures.FilterMode;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.render.TextureSetup;
 
-/** Unscaled color copy between separate render targets. Coordinates use the GPU's bottom-left origin. */
-final class BackdropCopy {
+/** One world-color snapshot shared by the HUD elements that requested glass in this frame. */
+public final class BackdropCopy {
+    private static TextureTarget target;
+    private static TextureSetup textures;
+    private static boolean requested;
+    private static boolean failed;
+
     private BackdropCopy() { }
 
-    static void copy(GpuTexture src, GpuTexture dst, int sx, int sy, int dx, int dy, int width, int height) {
-        var device = RenderSystem.getDevice();
-        if (!(device instanceof GlDevice gl) || !(src instanceof GlTexture from) || !(dst instanceof GlTexture to)) {
-            device.createCommandEncoder().copyTextureToTexture(src, dst, 0, dx, dy, sx, sy, width, height);
-            return;
-        }
-        // 1.21.11's GL encoder forwards width/height as absolute blit endpoints. For a
-        // nonzero crop origin that stretches or flips the source rectangle instead of copying it.
-        int source = from.getFbo(gl.directStateAccess(), null), target = to.getFbo(gl.directStateAccess(), null);
-        int read = GlStateManager.getFrameBuffer(GL30.GL_READ_FRAMEBUFFER);
-        int draw = GlStateManager.getFrameBuffer(GL30.GL_DRAW_FRAMEBUFFER);
-        GlStateManager._disableScissorTest();
+    public static void beginFrame() { requested = false; }
+
+    static TextureSetup request(Minecraft client) {
+        if (failed) return null;
+        var source = client.gameRenderer.mainRenderTarget();
+        if (source.width <= 0 || source.height <= 0 || source.getColorTexture() == null) return null;
         try {
-            GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, source);
-            GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, target);
-            GlStateManager._glBlitFrameBuffer(sx, sy, sx + width, sy + height, dx, dy, dx + width, dy + height,
-                    GL30.GL_COLOR_BUFFER_BIT, GL30.GL_NEAREST);
-        } finally {
-            GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, read);
-            GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, draw);
+            if (target == null || target.width != source.width || target.height != source.height
+                    || target.getColorTexture().getFormat() != source.getColorTexture().getFormat()) {
+                close();
+                target = new TextureTarget("WexSense world backdrop", source.width, source.height,
+                        source.getColorTexture().getFormat(), null);
+                textures = TextureSetup.singleTexture(target.getColorTextureView(),
+                        RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
+            }
+            requested = true;
+            return textures;
+        } catch (RuntimeException e) {
+            fail(e);
+            return null;
         }
+    }
+
+    // GUI extraction precedes the world pass; the texture must be filled at draw time instead.
+    public static void capture(RenderTarget source) {
+        if (!requested || failed || target == null) return;
+        requested = false;
+        if (target.width != source.width || target.height != source.height) return;
+        try {
+            // The OpenGL backend treats the supplied width and height as absolute blit endpoints.
+            // A full zero-origin copy has the same semantics there and in the Vulkan backend.
+            RenderSystem.getDevice().createCommandEncoder().copyTextureToTexture(source.getColorTexture(),
+                    target.getColorTexture(), 0, 0, 0, 0, 0, source.width, source.height);
+        } catch (RuntimeException e) {
+            fail(e);
+        }
+    }
+
+    private static void fail(RuntimeException error) {
+        failed = true;
+        LogUtils.getLogger().warn("WexSense could not capture the glass backdrop; later frames will use tint only", error);
+    }
+
+    public static void close() {
+        if (target != null) target.destroyBuffers();
+        target = null;
+        textures = null;
+        requested = false;
     }
 }

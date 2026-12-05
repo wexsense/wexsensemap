@@ -1,7 +1,7 @@
-#moj_import <wexsensemap:vendored/mre_rounding.glsl>
+#include <wexsensemap:vendored/mre_rounding.glsl>
 
-in vec2 portraitPosition;
-flat in float portraitRounding;
+layout(location = 3) in vec2 portraitPosition;
+layout(location = 4) flat in float portraitRounding;
 
 float portraitCoverage(vec2 position) {
     if (portraitRounding == 0.0) return 1.0;

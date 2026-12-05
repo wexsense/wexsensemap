@@ -1,5 +1,5 @@
-in vec2 mapOffset;
-flat in vec2 mapShape;
+layout(location = 6) in vec2 mapOffset;
+layout(location = 7) flat in vec2 mapShape;
 
 float mapClipCoverage() {
     float distance = rdist(mapOffset, vec2(mapShape.x), vec4(mapShape.y));

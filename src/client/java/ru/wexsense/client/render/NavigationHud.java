@@ -1,7 +1,7 @@
 package ru.wexsense.client.render;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.Vec3;
 import ru.wexsense.client.WexSenseClient;
@@ -15,7 +15,7 @@ final class NavigationHud {
 
     NavigationHud(TerrainMap terrain) { this.terrain = terrain; }
 
-    void draw(GuiGraphics gui, Minecraft client, MapClip clip, double mapX, double mapZ,
+    void draw(GuiGraphicsExtractor gui, Minecraft client, MapClip clip, double mapX, double mapZ,
               float pixelsPerBlock, float cos, float sin, Vec3 player, Target target, HudBadge.Glass glass) {
         var navigation = WexSenseClient.navigation();
         boolean floors = terrain.showsFloors();
@@ -87,7 +87,7 @@ final class NavigationHud {
                 : text("distance_vertical", distance, height > 0 ? "+" : "−", Math.abs(height)).getString();
     }
 
-    private static void label(GuiGraphics gui, Minecraft client, View view, String text, String shortText,
+    private static void label(GuiGraphicsExtractor gui, Minecraft client, View view, String text, String shortText,
                               boolean guidance, HudBadge.Glass glass) {
         float size = Math.clamp(view.clip.half() * .12f, 10, 15);
         float dy = view.clip.half() * (guidance ? .48f : -.51f);
@@ -103,7 +103,7 @@ final class NavigationHud {
         badge(gui, client, label, view.clip.x(), y, guidance, glass);
     }
 
-    private static void badge(GuiGraphics gui, Minecraft client, HudText.Label label, float x, float top,
+    private static void badge(GuiGraphicsExtractor gui, Minecraft client, HudText.Label label, float x, float top,
                               boolean guidance, HudBadge.Glass glass) {
         float left = x - label.width() * .5f, height = label.size() * 1.35f;
         if (guidance) {

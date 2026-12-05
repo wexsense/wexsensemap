@@ -1,26 +1,27 @@
 #version 330
+#extension GL_ARB_separate_shader_objects : require
 
-#moj_import <minecraft:dynamictransforms.glsl>
-#moj_import <minecraft:projection.glsl>
+#include <minecraft:dynamictransforms.glsl>
+#include <minecraft:projection.glsl>
 
-in vec3 Position;
-in vec2 UV0;
-in vec4 Color;
-in vec3 Normal;
-in ivec2 UV1;
-in ivec2 UV2;
+layout(location = 0) in vec3 Position;
+layout(location = 1) in vec2 UV0;
+layout(location = 2) in vec4 Color;
+layout(location = 3) in ivec2 UV1;
+layout(location = 4) in ivec2 UV2;
+layout(location = 5) in vec3 Normal;
 
-out vec2 backdropUv;
-out vec2 badgeUv;
-flat out vec4 tint;
-flat out float shade;
-flat out float stroke;
-flat out vec3 outlineTint;
+layout(location = 0) out vec2 backdropUv;
+layout(location = 1) out vec2 badgeUv;
+layout(location = 2) flat out vec4 tint;
+layout(location = 3) flat out float shade;
+layout(location = 4) flat out float stroke;
+layout(location = 5) flat out vec3 outlineTint;
 #ifdef LIQUID_GLASS
-flat out float opacity;
+layout(location = 8) flat out float opacity;
 #endif
-out vec2 mapOffset;
-flat out vec2 mapShape;
+layout(location = 6) out vec2 mapOffset;
+layout(location = 7) flat out vec2 mapShape;
 
 void main() {
     gl_Position = ProjMat * ModelViewMat * vec4(Position, 1.0);

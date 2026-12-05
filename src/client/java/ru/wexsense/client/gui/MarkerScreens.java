@@ -7,7 +7,7 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ClientPacketListener;
-import net.minecraft.client.resources.language.I18n;
+import net.minecraft.locale.Language;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -65,7 +65,7 @@ final class MarkerScreens {
     static Screen deleteFromMap(Minecraft client, Screen parent, Marker mark) {
         String session = WexSenseClient.worldScope();
         return deleteConfirmation(mark, () -> session != null && session.equals(WexSenseClient.worldScope()) && saved(mark),
-                () -> client.setScreen(parent), () -> client.setScreen(parent));
+                () -> client.gui.setScreen(parent), () -> client.gui.setScreen(parent));
     }
 
     private static Screen deleteConfirmation(Marker mark, BooleanSupplier allowed, Runnable confirmed, Runnable canceled) {
@@ -103,7 +103,7 @@ final class MarkerScreens {
         ClientPacketListener connection = teleportConnection(client);
         if (connection == null) return;
         connection.sendCommand("tp " + x + " " + y + " " + z);
-        client.setScreen(null);
+        client.gui.setScreen(null);
     }
 
     private abstract static class WorldScreen extends MenuScreen {
@@ -159,10 +159,10 @@ final class MarkerScreens {
 
         final void confirmDelete(Marker mark, boolean closeEditor) {
             if (!inActiveWorld() || !scope.equals(mark.world)) return;
-            minecraft.setScreen(deleteConfirmation(mark, () -> inActiveWorld() && scope.equals(mark.world), () -> {
+            minecraft.gui.setScreen(deleteConfirmation(mark, () -> inActiveWorld() && scope.equals(mark.world), () -> {
                 if (closeEditor) onClose();
-                else minecraft.setScreen(this);
-            }, () -> minecraft.setScreen(this)));
+                else minecraft.gui.setScreen(this);
+            }, () -> minecraft.gui.setScreen(this)));
         }
 
         /** The row reserves the right edge for a compact trash button followed by teleport. */
@@ -195,7 +195,7 @@ final class MarkerScreens {
                     int actions = markerActionsWidth();
                     Button details = button(markerLabel(entry, mark.enabled, mark.pinned), left, y,
                             Math.max(1, panelWidth - actions), () -> {
-                                if (inActiveWorld()) minecraft.setScreen(new DeathDetails(this, scope, mark, time, reason));
+                                if (inActiveWorld()) minecraft.gui.setScreen(new DeathDetails(this, scope, mark, time, reason));
                             });
                     setTooltip(details, Component.empty().append(entry).append("\n")
                             .append(text("deaths.location", mark.dimension, coords(mark.x, mark.y, mark.z))));
@@ -260,27 +260,27 @@ final class MarkerScreens {
 
         private void confirmClearDeaths() {
             if (!inActiveWorld()) return;
-            minecraft.setScreen(new ConfirmScreen(confirmed -> {
+            minecraft.gui.setScreen(new ConfirmScreen(confirmed -> {
                 if (confirmed && inActiveWorld()) WexSenseClient.config().clearDeaths(scope);
-                minecraft.setScreen(this);
+                minecraft.gui.setScreen(this);
             }, text("deaths.clear"), text("deaths.clear.confirm")));
         }
 
         private void confirmClear() {
             if (!inActiveWorld()) return;
-            minecraft.setScreen(new ConfirmScreen(confirmed -> {
+            minecraft.gui.setScreen(new ConfirmScreen(confirmed -> {
                 if (confirmed && inActiveWorld()) {
                     WexSenseClient.config().clearWaypoints();
                     resetBodyScroll();
                 }
-                minecraft.setScreen(this);
+                minecraft.gui.setScreen(this);
             }, text("waypoint.clear"), text("waypoint.clear.confirm")));
         }
 
         private void create() {
             String currentDimension = WexSenseClient.dimension();
             if (!inActiveWorld() || minecraft.player == null || currentDimension == null) return;
-            minecraft.setScreen(createAt(this, minecraft.player.blockPosition()));
+            minecraft.gui.setScreen(createAt(this, minecraft.player.blockPosition()));
         }
 
         private void placeWaypoint(Waypoint mark, int y) {
@@ -288,7 +288,7 @@ final class MarkerScreens {
             Component display = markerLabel(name, mark.enabled, mark.pinned);
             Button edit = button(display, left, y, Math.max(1, panelWidth - markerActionsWidth()), () -> {
                 if (!inActiveWorld() || !scope.equals(mark.world)) return;
-                minecraft.setScreen(new WaypointEdit(this, scope, mark, false));
+                minecraft.gui.setScreen(new WaypointEdit(this, scope, mark, false));
             });
             setTooltip(edit, text("waypoint.summary", name, mark.dimension, coords(mark.x, mark.y, mark.z),
                     ColorPickerScreen.formatHex(mark.color)));
@@ -380,7 +380,7 @@ final class MarkerScreens {
             });
             field.setHint(text("waypoint.color.hint"));
             addBody(new ColorPickerScreen.Swatch(swatchX, y, swatchWidth, () -> previewColor, () -> {
-                if (inActiveWorld()) minecraft.setScreen(new ColorPickerScreen(this, previewColor, rgb ->
+                if (inActiveWorld()) minecraft.gui.setScreen(new ColorPickerScreen(this, previewColor, rgb ->
                         field.setValue(ColorPickerScreen.formatHex(rgb))));
             }));
             addBody(field);
@@ -500,7 +500,7 @@ final class MarkerScreens {
 
     static Component reason(DeathMark mark) {
         if (mark.reason == null || mark.reason.isBlank()) return Component.translatable("wexsensemap.death.unknown");
-        return I18n.exists(mark.reason) ? Component.translatable(mark.reason) : Component.literal(mark.reason);
+        return Language.getInstance().has(mark.reason) ? Component.translatable(mark.reason) : Component.literal(mark.reason);
     }
 
     private static Component coords(int x, int y, int z) {

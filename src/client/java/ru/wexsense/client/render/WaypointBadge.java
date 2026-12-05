@@ -1,7 +1,7 @@
 package ru.wexsense.client.render;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.ARGB;
@@ -14,7 +14,7 @@ final class WaypointBadge {
 
     private WaypointBadge() { }
 
-    static void draw(GuiGraphics gui, Minecraft client, float x, float y, float side, int color, String name,
+    static void draw(GuiGraphicsExtractor gui, Minecraft client, float x, float y, float side, int color, String name,
                      float stroke, int opacity, BadgeScene capture, HudBadge.Glass terrain) {
         if (opacity == 0) return;
         float left = x - side * .5f, top = y - side * .5f;
