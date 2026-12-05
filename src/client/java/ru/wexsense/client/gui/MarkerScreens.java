@@ -355,11 +355,15 @@ final class MarkerScreens {
                     text("waypoint.enabled"), (button, value) -> enabled = value)));
             rows.add(row -> addBody(CycleButton.onOffBuilder(pinned).create(left, row, panelWidth, CONTROL_HEIGHT,
                     text("waypoint.pin"), (button, value) -> pinned = value)));
-            rows.add(row -> {
-                save = button(text("save"), left, row, panelWidth, this::save);
-                updateSaveState();
-            });
             if (!create) addAction(rows, text("waypoint.delete"), () -> confirmDelete(mark, true));
+        }
+
+        @Override
+        protected Button addFooterActions(int y, int x, int available) {
+            int width = Math.min(110, available);
+            save = footerButton(text("save"), x + (available - width) / 2, y, width, this::save);
+            updateSaveState();
+            return save;
         }
 
         private void colorField(int y) {

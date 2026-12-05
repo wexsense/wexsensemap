@@ -1,51 +1,101 @@
 package ru.wexsense.client.render;
 
+import com.mojang.blaze3d.buffers.GpuBuffer;
+import com.mojang.blaze3d.pipeline.BlendFunction;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.TextureTarget;
+import com.mojang.blaze3d.platform.DepthTestFunction;
+import com.mojang.blaze3d.systems.RenderPass;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.textures.FilterMode;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.MeshData;
+import com.mojang.blaze3d.vertex.Tesselator;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.logging.LogUtils;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import java.util.Arrays;
+import java.util.OptionalDouble;
+import java.util.OptionalInt;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.render.TextureSetup;
 import net.minecraft.client.gui.render.state.BlitRenderState;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import org.joml.Matrix3x2f;
+import ru.wexsense.client.WexSenseClient;
 import ru.wexsense.client.map.ChunkPreview;
 
-import static ru.wexsense.client.map.ChunkPreview.LAYER;
-import static ru.wexsense.client.map.ChunkPreview.SIDE;
+
 
 public final class ChunkPreviewRenderer implements AutoCloseable {
     private static final int MAX_TEXTURE_SIDE = 800;
+    private static final RenderPipeline GPU_OPAQUE = gpuPipeline("chunk_preview_opaque", null);
+    private static final RenderPipeline GPU_TRANSLUCENT = gpuPipeline("chunk_preview_translucent",
+            BlendFunction.TRANSLUCENT_PREMULTIPLIED_ALPHA);
     private final ChunkPreview chunk;
+    private final int side, layer;
     private DynamicTexture texture;
-    private TextureSetup setup;
+    private TextureSetup setup, gpuSetup;
+    private TextureTarget gpuTarget;
     private Raster raster;
     private int lastLayers;
     private double lastYaw, lastPitch, lastZoom, lastPanX, lastPanY;
+    private float sceneX, sceneY, sceneWidth, sceneHeight;
+    private boolean gpuFailed;
 
-    public ChunkPreviewRenderer(ChunkPreview chunk) { this.chunk = chunk; }
+    private static RenderPipeline gpuPipeline(String name, BlendFunction blend) {
+        var builder = RenderPipeline.builder()
+                .withLocation(WexSenseClient.id("pipeline/" + name))
+                .withVertexShader(WexSenseClient.id("core/chunk_preview"))
+                .withFragmentShader(WexSenseClient.id("core/chunk_preview"))
+                .withVertexFormat(DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.QUADS)
+                .withDepthTestFunction(blend == null ? DepthTestFunction.LESS_DEPTH_TEST : DepthTestFunction.LEQUAL_DEPTH_TEST)
+                .withDepthWrite(blend == null)
+                .withCull(false);
+        if (blend == null) builder.withoutBlend();
+        else builder.withBlend(blend);
+        return RenderPipelines.register(builder.build());
+    }
 
-    public void draw(GuiGraphics gui, int x, int y, int width, int height, int layers, double yaw, double pitch, double zoom,
-                     double panX, double panY) {
+    public ChunkPreviewRenderer(ChunkPreview chunk) {
+        this.chunk = chunk;
+        side = chunk.side();
+        layer = chunk.layer();
+    }
+
+    public void draw(GuiGraphics gui, int x, int y, int width, int height, int layers, double focusY,
+                     double yaw, double pitch, double zoom, double panX, double panY) {
+        sceneX = x;
+        sceneY = y;
+        sceneWidth = width;
+        sceneHeight = height;
         double resolution = Math.min(1, MAX_TEXTURE_SIDE / (double) Math.max(width, height));
         int w = Math.max(1, (int) Math.round(width * resolution));
         int h = Math.max(1, (int) Math.round(height * resolution));
         if (raster == null || raster.width != w * 2 || raster.height != h * 2) {
             close();
             raster = new Raster(w * 2, h * 2);
-            texture = new DynamicTexture("WexSense chunk preview", w, h, false);
-            setup = TextureSetup.singleTexture(texture.getTextureView(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
             lastLayers = -1;
         }
-        if (layers != lastLayers || yaw != lastYaw || pitch != lastPitch || zoom != lastZoom || panX != lastPanX || panY != lastPanY) {
-            raster.project(chunk, layers, yaw, pitch, zoom,
-                    (float) (panX * raster.width / width), (float) (panY * raster.height / height));
-            var image = texture.getPixels();
-            for (int row = 0; row < h; row++) {
-                for (int col = 0; col < w; col++) image.setPixel(col, row, raster.resolve(col, row));
+        if (layers != lastLayers || yaw != lastYaw || pitch != lastPitch || zoom != lastZoom
+                || panX != lastPanX || panY != lastPanY) {
+            float rasterPanX = (float) (panX * raster.width / width);
+            float rasterPanY = (float) (panY * raster.height / height);
+            boolean drawn = false;
+            if (!gpuFailed) {
+                try {
+                    renderGpu(layers, focusY, yaw, pitch, zoom, rasterPanX, rasterPanY);
+                    drawn = true;
+                } catch (RuntimeException e) {
+                    gpuFailed = true;
+                    closeGpu();
+                    LogUtils.getLogger().warn("WexSense GPU chunk preview failed; using CPU rendering", e);
+                }
             }
-            texture.upload();
+            if (!drawn) renderCpu(w, h, layers, focusY, yaw, pitch, zoom, rasterPanX, rasterPanY);
             lastLayers = layers;
             lastYaw = yaw;
             lastPitch = pitch;
@@ -53,10 +103,149 @@ public final class ChunkPreviewRenderer implements AutoCloseable {
             lastPanX = panX;
             lastPanY = panY;
         }
+        boolean gpu = gpuTarget != null;
         var pose = new Matrix3x2f(gui.pose()).translate(x, y).scale(width, height);
-        var state = new BlitRenderState(RenderPipelines.GUI_TEXTURED_PREMULTIPLIED_ALPHA, setup, pose, 0, 0, 1, 1,
-                0, 1, 0, 1, 0xffffffff, gui.scissorStack.peek());
+        var state = new BlitRenderState(RenderPipelines.GUI_TEXTURED_PREMULTIPLIED_ALPHA, gpu ? gpuSetup : setup,
+                pose, 0, 0, 1, 1, 0, 1, gpu ? 1 : 0, gpu ? 0 : 1, 0xffffffff, gui.scissorStack.peek());
         if (state.bounds() != null) gui.guiRenderState.submitGuiElement(state);
+    }
+
+    HudBadge.Glass glassBackdrop() {
+        boolean gpu = gpuTarget != null;
+        TextureSetup textures = gpu ? gpuSetup : setup;
+        if (textures == null) return null;
+        return new HudBadge.Glass(textures, sceneX, sceneY, 0, gpu ? 1 : 0,
+                1 / sceneWidth, 0, 0, (gpu ? -1 : 1) / sceneHeight, 1, null);
+    }
+
+    private void renderCpu(int w, int h, int layers, double focusY, double yaw, double pitch, double zoom,
+                           float panX, float panY) {
+        if (texture == null) {
+            texture = new DynamicTexture("WexSense chunk preview", w, h, false);
+            setup = TextureSetup.singleTexture(texture.getTextureView(),
+                    RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
+        }
+        raster.project(chunk, layers, focusY, yaw, pitch, zoom, panX, panY);
+        var image = texture.getPixels();
+        for (int row = 0; row < h; row++) {
+            for (int col = 0; col < w; col++) image.setPixel(col, row, raster.resolve(col, row));
+        }
+        texture.upload();
+    }
+
+    private void renderGpu(int layers, double focusY, double yaw, double pitch, double zoom, float panX, float panY) {
+        if (gpuTarget == null || gpuTarget.width != raster.width || gpuTarget.height != raster.height) {
+            closeGpu();
+            gpuTarget = new TextureTarget("WexSense GPU chunk preview", raster.width, raster.height, true);
+            gpuSetup = TextureSetup.singleTexture(gpuTarget.getColorTextureView(),
+                    RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
+        }
+        if (raster.surfaceLayers != layers) raster.collectSurface(chunk, layers);
+        float scale = (float) (.88 * zoom * Math.min(raster.width, raster.height)
+                / Math.hypot(side * Math.sqrt(2), chunk.height()));
+        float sx = (float) Math.sin(yaw), cx = (float) Math.cos(yaw);
+        float sy = (float) Math.sin(pitch), cy = (float) Math.cos(pitch);
+        var stepX = new Point(cx * scale, -sx * sy * scale, -sx * cy);
+        var stepY = new Point(0, -cy * scale, sy);
+        var stepZ = new Point(sx * scale, cx * sy * scale, cx * cy);
+        boolean positiveX = stepX.depth >= 0, positiveY = stepY.depth >= 0, positiveZ = stepZ.depth >= 0;
+        int faceX = positiveX ? Raster.EAST : Raster.WEST, faceY = positiveY ? Raster.UP : Raster.DOWN;
+        int faceZ = positiveZ ? Raster.SOUTH : Raster.NORTH, facing = faceX | faceY | faceZ;
+        if (raster.translucentFacing != facing && !raster.translucent.isEmpty()) {
+            raster.translucent.unstableSort((a, b) -> Integer.compare(
+                    Raster.viewOrder(a, side, layer, positiveX, positiveY, positiveZ),
+                    Raster.viewOrder(b, side, layer, positiveX, positiveY, positiveZ)));
+            raster.translucentFacing = facing;
+        }
+        float centerY = Double.isNaN(focusY) ? layers * .5f
+                : (float) Math.clamp(focusY - chunk.minY() + .5, .5, layers - .5);
+        float offsetX = raster.width * .5f - side * .5f * (stepX.x + stepZ.x) + panX;
+        float offsetY = raster.height * .5f - side * .5f * (stepX.y + stepZ.y) - centerY * stepY.y + panY;
+        var projection = new GpuProjection(stepX, stepY, stepZ, offsetX, offsetY,
+                faceX, faceY, faceZ, facing, positiveX, positiveY, positiveZ);
+        try (MeshData opaque = gpuMesh(raster.surface, projection);
+             MeshData translucent = gpuMesh(raster.translucent, projection)) {
+            var device = RenderSystem.getDevice();
+            var encoder = device.createCommandEncoder();
+            encoder.clearColorAndDepthTextures(gpuTarget.getColorTexture(), 0, gpuTarget.getDepthTexture(), 1);
+            try (RenderPass pass = encoder.createRenderPass(() -> "WexSense GPU chunk preview",
+                    gpuTarget.getColorTextureView(), OptionalInt.empty(), gpuTarget.getDepthTextureView(), OptionalDouble.empty())) {
+                drawMesh(pass, GPU_OPAQUE, opaque);
+                drawMesh(pass, GPU_TRANSLUCENT, translucent);
+            }
+        }
+    }
+
+    private MeshData gpuMesh(IntArrayList blocks, GpuProjection projection) {
+        BufferBuilder builder = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+        for (int i = 0; i < blocks.size(); i++) {
+            int block = blocks.getInt(i), faces = block & projection.facing;
+            if (faces == 0) continue;
+            int index = block >>> Raster.FACE_BITS;
+            int x = index % side, y = index / layer, z = index / side % side;
+            int color = chunk.colors()[index];
+            float px = projection.offsetX + x * projection.stepX.x + z * projection.stepZ.x;
+            float py = projection.offsetY + x * projection.stepX.y + y * projection.stepY.y + z * projection.stepZ.y;
+            float pz = x * projection.stepX.depth + y * projection.stepY.depth + z * projection.stepZ.depth;
+            int grain = (x * 73 ^ y * 151 ^ z * 199) & 7;
+            float light = 1 - grain * .006f;
+            if ((faces & projection.faceX) != 0) {
+                gpuFace(builder, px, py, pz, projection.stepY, projection.stepZ,
+                        projection.positiveX ? projection.stepX : null, color, projection.positiveX ? .65f : .82f, light);
+            }
+            if ((faces & projection.faceY) != 0) {
+                gpuFace(builder, px, py, pz, projection.stepX, projection.stepZ,
+                        projection.positiveY ? projection.stepY : null, color, projection.positiveY ? 1f : .53f, light);
+            }
+            if ((faces & projection.faceZ) != 0) {
+                gpuFace(builder, px, py, pz, projection.stepX, projection.stepY,
+                        projection.positiveZ ? projection.stepZ : null, color, projection.positiveZ ? .72f : .87f, light);
+            }
+        }
+        return builder.build();
+    }
+
+    private void gpuFace(VertexConsumer output, float x, float y, float z, Point u, Point v, Point offset,
+                         int color, float shade, float light) {
+        if (offset != null) {
+            x += offset.x;
+            y += offset.y;
+            z += offset.depth;
+        }
+        int alpha = color >>> 24;
+        float illumination = shade * light * (alpha / 255f);
+        int red = Math.round((color >> 16 & 255) * illumination);
+        int green = Math.round((color >> 8 & 255) * illumination);
+        int blue = Math.round((color & 255) * illumination);
+        for (int i = 0; i < 4; i++) {
+            float a = i == 1 || i == 2 ? 1 : 0, b = i >= 2 ? 1 : 0;
+            float screenX = x + a * u.x + b * v.x, screenY = y + a * u.y + b * v.y;
+            float depth = z + a * u.depth + b * v.depth;
+            output.addVertex(screenX / raster.width * 2 - 1, 1 - screenY / raster.height * 2,
+                    -depth / (side * 2f + chunk.height())).setColor(red, green, blue, alpha);
+        }
+    }
+
+    private static void drawMesh(RenderPass pass, RenderPipeline pipeline, MeshData mesh) {
+        if (mesh == null) return;
+        var draw = mesh.drawState();
+        GpuBuffer vertices = RenderSystem.getDevice().createBuffer(() -> "WexSense chunk preview vertices",
+                GpuBuffer.USAGE_VERTEX, mesh.vertexBuffer());
+        try {
+            var indices = RenderSystem.getSequentialBuffer(draw.mode());
+            pass.setPipeline(pipeline);
+            pass.setVertexBuffer(0, vertices);
+            pass.setIndexBuffer(indices.getBuffer(draw.indexCount()), indices.type());
+            pass.drawIndexed(0, 0, draw.indexCount(), 1);
+        } finally {
+            vertices.close();
+        }
+    }
+
+    private void closeGpu() {
+        if (gpuTarget != null) gpuTarget.destroyBuffers();
+        gpuTarget = null;
+        gpuSetup = null;
     }
 
     @Override public void close() {
@@ -64,9 +253,13 @@ public final class ChunkPreviewRenderer implements AutoCloseable {
         texture = null;
         setup = null;
         raster = null;
+        closeGpu();
     }
 
     private record Point(float x, float y, float depth) { }
+    private record GpuProjection(Point stepX, Point stepY, Point stepZ, float offsetX, float offsetY,
+                                 int faceX, int faceY, int faceZ, int facing,
+                                 boolean positiveX, boolean positiveY, boolean positiveZ) { }
 
     static final class Raster {
         private static final int WEST = 1, EAST = 2, DOWN = 4, UP = 8, NORTH = 16, SOUTH = 32, FACE_BITS = 6;
@@ -99,16 +292,20 @@ public final class ChunkPreviewRenderer implements AutoCloseable {
         }
 
         void project(ChunkPreview chunk, int layers, double yaw, double pitch, double zoom, float panX, float panY) {
+            project(chunk, layers, Double.NaN, yaw, pitch, zoom, panX, panY);
+        }
+
+        void project(ChunkPreview chunk, int layers, double focusY, double yaw, double pitch, double zoom,
+                     float panX, float panY) {
             Arrays.fill(pixels, 0);
             Arrays.fill(depth, Float.NEGATIVE_INFINITY);
+            int side = chunk.side(), layer = chunk.layer();
             if (surfaceLayers != layers) collectSurface(chunk, layers);
-            // Compress tall terrain so the full vertical profile and horizontal footprint fit together.
-            float vertical = Math.min(1, 36f / chunk.height());
-            float scale = (float) (.88 * zoom * Math.min(width, height) / Math.hypot(SIDE * Math.sqrt(2), chunk.height() * vertical));
+            float scale = (float) (.88 * zoom * Math.min(width, height) / Math.hypot(side * Math.sqrt(2), chunk.height()));
             float sx = (float) Math.sin(yaw), cx = (float) Math.cos(yaw);
             float sy = (float) Math.sin(pitch), cy = (float) Math.cos(pitch);
             var stepX = new Point(cx * scale, -sx * sy * scale, -sx * cy);
-            var stepY = new Point(0, -cy * scale * vertical, sy * vertical);
+            var stepY = new Point(0, -cy * scale, sy);
             var stepZ = new Point(sx * scale, cx * sy * scale, cx * cy);
             boolean positiveX = stepX.depth >= 0, positiveY = stepY.depth >= 0, positiveZ = stepZ.depth >= 0;
             int faceX = positiveX ? EAST : WEST, faceY = positiveY ? UP : DOWN, faceZ = positiveZ ? SOUTH : NORTH;
@@ -116,12 +313,14 @@ public final class ChunkPreviewRenderer implements AutoCloseable {
             if (translucentFacing != facing && !translucent.isEmpty()) {
                 // Along an orthographic ray every coordinate moves monotonically toward the viewer.
                 // Sort voxels far to near by their coordinates in that direction.
-                translucent.unstableSort((a, b) -> Integer.compare(viewOrder(a, positiveX, positiveY, positiveZ),
-                        viewOrder(b, positiveX, positiveY, positiveZ)));
+                translucent.unstableSort((a, b) -> Integer.compare(viewOrder(a, side, layer, positiveX, positiveY, positiveZ),
+                        viewOrder(b, side, layer, positiveX, positiveY, positiveZ)));
                 translucentFacing = facing;
             }
-            float offsetX = width * .5f - SIDE * .5f * (stepX.x + stepZ.x) + panX;
-            float offsetY = height * .5f - SIDE * .5f * (stepX.y + stepZ.y) - layers * .5f * stepY.y + panY;
+            float centerY = Double.isNaN(focusY) ? layers * .5f
+                    : (float) Math.clamp(focusY - chunk.minY() + .5, .5, layers - .5);
+            float offsetX = width * .5f - side * .5f * (stepX.x + stepZ.x) + panX;
+            float offsetY = height * .5f - side * .5f * (stepX.y + stepZ.y) - centerY * stepY.y + panY;
             var alongX = new Face(stepY, stepZ, positiveX ? .65f : .82f);
             var alongY = new Face(stepX, stepZ, positiveY ? 1f : .53f);
             var alongZ = new Face(stepX, stepY, positiveZ ? .72f : .87f);
@@ -132,7 +331,7 @@ public final class ChunkPreviewRenderer implements AutoCloseable {
                     int block = blocks.getInt(i), faces = block & facing;
                     if (faces == 0) continue;
                     int index = block >>> FACE_BITS;
-                    int x = index % SIDE, y = index / LAYER, z = index / SIDE % SIDE;
+                    int x = index % side, y = index / layer, z = index / side % side;
                     int color = chunk.colors()[index];
                     float px = offsetX + x * stepX.x + z * stepZ.x;
                     float py = offsetY + x * stepX.y + y * stepY.y + z * stepZ.y;
@@ -153,10 +352,10 @@ public final class ChunkPreviewRenderer implements AutoCloseable {
             }
         }
 
-        private static int viewOrder(int block, boolean positiveX, boolean positiveY, boolean positiveZ) {
+        private static int viewOrder(int block, int side, int layer, boolean positiveX, boolean positiveY, boolean positiveZ) {
             int index = block >>> FACE_BITS;
-            int x = index % SIDE, y = index / LAYER, z = index / SIDE % SIDE;
-            return (positiveY ? y : -y) * LAYER + (positiveZ ? z : -z) * SIDE + (positiveX ? x : -x);
+            int x = index % side, y = index / layer, z = index / side % side;
+            return (positiveY ? y : -y) * layer + (positiveZ ? z : -z) * side + (positiveX ? x : -x);
         }
 
         private void collectSurface(ChunkPreview chunk, int layers) {
@@ -164,17 +363,18 @@ public final class ChunkPreviewRenderer implements AutoCloseable {
             translucent.clear();
             translucentFacing = 0;
             int[] colors = chunk.colors();
+            int side = chunk.side(), layer = chunk.layer();
             // Test adjacency across the whole area, including where two chunks meet.
-            for (int y = 0, index = 0; y < layers; y++) for (int z = 0; z < SIDE; z++) for (int x = 0; x < SIDE; x++, index++) {
+            for (int y = 0, index = 0; y < layers; y++) for (int z = 0; z < side; z++) for (int x = 0; x < side; x++, index++) {
                 int color = colors[index];
                 if (color == 0) continue;
                 int faces = 0;
                 if (x == 0 || showsFace(color, colors[index - 1])) faces |= WEST;
-                if (x == SIDE - 1 || showsFace(color, colors[index + 1])) faces |= EAST;
-                if (y == 0 || showsFace(color, colors[index - LAYER])) faces |= DOWN;
-                if (y == layers - 1 || showsFace(color, colors[index + LAYER])) faces |= UP;
-                if (z == 0 || showsFace(color, colors[index - SIDE])) faces |= NORTH;
-                if (z == SIDE - 1 || showsFace(color, colors[index + SIDE])) faces |= SOUTH;
+                if (x == side - 1 || showsFace(color, colors[index + 1])) faces |= EAST;
+                if (y == 0 || showsFace(color, colors[index - layer])) faces |= DOWN;
+                if (y == layers - 1 || showsFace(color, colors[index + layer])) faces |= UP;
+                if (z == 0 || showsFace(color, colors[index - side])) faces |= NORTH;
+                if (z == side - 1 || showsFace(color, colors[index + side])) faces |= SOUTH;
                 if (faces != 0) (color >>> 24 == 255 ? surface : translucent).add(index << FACE_BITS | faces);
             }
             surfaceLayers = layers;

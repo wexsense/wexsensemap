@@ -63,7 +63,9 @@ public final class ConfigStore {
     public static final class Settings {
         public static final int MIN_SIZE = 96, DEFAULT_SIZE = 299, MAX_SIZE = 512;
         public static final int MIN_MAP_SPAN = 80, DEFAULT_MAP_SPAN = 128, MAX_MAP_SPAN = 176;
+        public static final int MIN_PREVIEW_GRID = 1, DEFAULT_PREVIEW_GRID = 3, MAX_PREVIEW_GRID = 7;
         public int mapSpan = DEFAULT_MAP_SPAN;
+        public int worldMapPreviewGrid = DEFAULT_PREVIEW_GRID;
         public Corner corner = Corner.TOP_LEFT;
         public PlayerMarker playerMarker = PlayerMarker.CROSS;
         public int playerMarkerColor = 0xf5f5f5;
@@ -148,6 +150,7 @@ public final class ConfigStore {
             if (savedExclusions != null) savedExclusions.forEach(this::addDeathExclusion);
             size = Double.isFinite(size) ? Math.clamp(size, MIN_SIZE, MAX_SIZE) : DEFAULT_SIZE;
             mapSpan = clamp(mapSpan, MIN_MAP_SPAN, MAX_MAP_SPAN);
+            worldMapPreviewGrid = clamp(worldMapPreviewGrid, MIN_PREVIEW_GRID, MAX_PREVIEW_GRID);
             offsetX = Math.max(0, offsetX);
             offsetY = Math.max(0, offsetY);
             if (radius != null) rounding = (int) Math.round(200.0 * clamp(radius, 0, 96) / size);

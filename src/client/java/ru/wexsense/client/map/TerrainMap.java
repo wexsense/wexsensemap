@@ -55,7 +55,7 @@ import static ru.wexsense.client.map.TerrainRelief.WATER;
 public final class TerrainMap implements AutoCloseable {
     public static final int TILE_PIXELS = TILE_SIDE * TILE_SIDE;
     public static final int FLOOR_STEP = 4;
-    public static final int VOID_COLOR = 0xff110c18;
+    public static final int VOID_COLOR = 0xff110c18, VOID_DISPLAY_COLOR = 0xff0a0a0a;
     public static final int CAVE_SHAFT_COLOR = 0xff0d0d0d;
     // Cover the widest map even when its diagonal crosses chunk boundaries.
     public static final int RADIUS = 8;
@@ -126,18 +126,18 @@ public final class TerrainMap implements AutoCloseable {
     public WorldArchive.Source mapSource() { return mapSource; }
     public Integer playerLayer(int x, int y, int z) { return isCave(x, y, z) ? Math.clamp(y, minY, maxY) : null; }
 
-    public ChunkPreview.Capture previewChunks(WorldArchive.Source source, int centerX, int centerZ) {
+    public ChunkPreview.Capture previewChunks(WorldArchive.Source source, int centerX, int centerZ, int side) {
         if (source == null) return null;
-        int side = ChunkPreview.GRID;
         var chunks = new LevelChunk[side * side];
-        int liveMask = 0;
+        long liveMask = 0;
         if (level != null && source.path().equals(cacheDirectory)) {
             for (int i = 0; i < chunks.length; i++) {
                 chunks[i] = loadedChunk(centerX + i % side - side / 2, centerZ + i / side - side / 2);
-                if (chunks[i] != null) liveMask |= 1 << i;
+                if (chunks[i] != null) liveMask |= 1L << i;
             }
         }
-        return new ChunkPreview.Capture(level, textureColors, chunks, archive.preview(source, centerX, centerZ, liveMask));
+        return new ChunkPreview.Capture(level, textureColors, chunks, side,
+                archive.preview(source, centerX, centerZ, side, liveMask));
     }
     public boolean showsFloors() { return floorMode; }
     public int floorY() { return focusY; }

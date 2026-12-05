@@ -23,7 +23,7 @@ import java.util.regex.Pattern;
 /** Reads explored terrain independently of the client chunk ring. */
 public final class WorldArchive implements AutoCloseable {
     public static final int PAGE_PIXELS = 128;
-    private static final int LIVE_LIMIT = 1536, DISK_RECENT_LIMIT = TerrainMap.SIDE * TerrainMap.SIDE;
+    private static final int DISK_RECENT_LIMIT = TerrainMap.SIDE * TerrainMap.SIDE;
     private static final int SURFACE = 0, HEIGHT_OFFSET = 4101, LAYER_BITS = 14;
     private static final Pattern DIRECTORY = Pattern.compile("[a-z0-9_-]+-[0-9a-f]{24}");
     private static final Pattern TILE = Pattern.compile("(-?\\d+)_(-?\\d+)(?:\\.slice-([0-3])|\\.y(-?\\d+))?\\.bin");
@@ -79,14 +79,17 @@ public final class WorldArchive implements AutoCloseable {
         }, reader);
     }
 
-    CompletableFuture<ChunkPreview.Volume[]> preview(Source source, int centerX, int centerZ, int liveMask) {
-        int grid = ChunkPreview.GRID;
+    CompletableFuture<ChunkPreview.Volume[]> preview(Source source, int centerX, int centerZ, long liveMask) {
+        return preview(source, centerX, centerZ, ChunkPreview.GRID, liveMask);
+    }
+
+    CompletableFuture<ChunkPreview.Volume[]> preview(Source source, int centerX, int centerZ, int grid, long liveMask) {
         var surfaces = new TileCache.SavedTile[grid * grid];
-        if (liveMask == (1 << surfaces.length) - 1) {
+        if (liveMask == (1L << surfaces.length) - 1) {
             return CompletableFuture.completedFuture(new ChunkPreview.Volume[surfaces.length]);
         }
         for (int i = 0; i < surfaces.length; i++) {
-            if ((liveMask & 1 << i) != 0) continue;
+            if ((liveMask & 1L << i) != 0) continue;
             int x = centerX + i % grid - grid / 2, z = centerZ + i / grid - grid / 2;
             surfaces[i] = sampled(new Cell(source.path, pack(x, z), SURFACE));
         }
@@ -98,7 +101,7 @@ public final class WorldArchive implements AutoCloseable {
                         && TileCache.ordinaryDirectory(TileCache.attributes(source.path));
             } catch (IOException | SecurityException ignored) { }
             for (int i = 0; i < volumes.length; i++) {
-                if ((liveMask & 1 << i) != 0) continue;
+                if ((liveMask & 1L << i) != 0) continue;
                 int x = centerX + i % grid - grid / 2, z = centerZ + i / grid - grid / 2;
                 if (saved) volumes[i] = ChunkPreviewCache.read(source.path, x, z);
                 if (volumes[i] == null) {
@@ -199,12 +202,9 @@ public final class WorldArchive implements AutoCloseable {
 
     private void remember(Cell cell, CachedTile tile) {
         (tile.persisted ? diskRecent : live).put(cell, tile);
+        // Volatile tiles are the only copy of explored terrain; retain them until the cache is cleared.
         // Disk-backed history only needs a small allowance for recent tiles used by the HUD.
-        if (diskRecent.size() > DISK_RECENT_LIMIT || live.size() + diskRecent.size() > LIVE_LIMIT) diskRecent.pollFirstEntry();
-        if (live.size() > LIVE_LIMIT) {
-            var oldest = live.pollFirstEntry();
-            if (view != null) view.changed(oldest.getKey(), false);
-        }
+        if (diskRecent.size() > DISK_RECENT_LIMIT) diskRecent.pollFirstEntry();
     }
 
     void activate(Path path) {
@@ -438,7 +438,9 @@ public final class WorldArchive implements AutoCloseable {
     static void copyTile(int[] page, int[] tile, int chunkX, int chunkZ, int stride) {
         if (stride == 1) {
             int offset = chunkZ * 16 * PAGE_PIXELS + chunkX * 16;
-            for (int z = 0; z < 16; z++) System.arraycopy(tile, z * 16, page, offset + z * PAGE_PIXELS, 16);
+            for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                page[offset + z * PAGE_PIXELS + x] = pageColor(tile[z * 16 + x]);
+            }
             return;
         }
         int size = 16 / stride;
@@ -448,7 +450,7 @@ public final class WorldArchive implements AutoCloseable {
                 int a = 0, r = 0, g = 0, b = 0;
                 for (int dz = 0; dz < stride; dz++) {
                     for (int dx = 0; dx < stride; dx++) {
-                        int c = tile[i + dz * 16 + dx], alpha = c >>> 24;
+                        int c = pageColor(tile[i + dz * 16 + dx]), alpha = c >>> 24;
                         a += alpha;
                         r += (c >>> 16 & 255) * alpha;
                         g += (c >>> 8 & 255) * alpha;
@@ -459,6 +461,10 @@ public final class WorldArchive implements AutoCloseable {
                 page[(chunkZ * size + z) * PAGE_PIXELS + chunkX * size + x] = pixel;
             }
         }
+    }
+
+    private static int pageColor(int color) {
+        return color == TerrainMap.VOID_COLOR ? TerrainMap.VOID_DISPLAY_COLOR : color;
     }
 
     private static long indexKey(long pos, int slot) {

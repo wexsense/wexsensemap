@@ -14,7 +14,11 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.util.ARGB;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.RenderShape;
+import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.levelgen.Heightmap;
 import org.lwjgl.glfw.GLFW;
 import ru.wexsense.client.WexSenseClient;
@@ -35,7 +39,7 @@ import static ru.wexsense.client.map.TerrainMap.FLOOR_STEP;
 
 public final class WorldMapScreen extends Screen {
     private static final int WORLD_LIMIT = 30_000_000;
-    private static final int BACKGROUND = 0xff252525, PLATE = WorldMapRenderer.GLASS_TINT, POPUP = 0xd90a0a0a;
+    private static final int BACKGROUND = 0xff171717, PLATE = WorldMapRenderer.GLASS_TINT, POPUP = 0xd90a0a0a;
     private static final int HOVER = 0xc42a2b30, ACTIVE = 0xc4383e47, INK = 0xfffafafa, SECONDARY = 0xffb6b7bd;
     private static final int SELECTED = 0xffdce3eb, SWITCH_ON = 0xc4626c79;
     private static final Tool[] TOOLS = Tool.values();
@@ -79,7 +83,7 @@ public final class WorldMapScreen extends Screen {
     private final List<Marker> visibleMarks = new ArrayList<>();
     private Integer playerLayer, caveY;
     private ChunkPreviewPanel preview;
-    private boolean dragging;
+    private boolean dragging, previewCursorWrapped, previewGridDragging;
     private boolean centerWhenReady;
     private int worldScroll, tick;
     private Panel panel = Panel.NONE;
@@ -313,7 +317,7 @@ public final class WorldMapScreen extends Screen {
         Integer layer = terrainY();
         if (showsCurrentTerrain() && minecraft.level.hasChunk(x >> 4, z >> 4)) {
             if (tick == liveProbeTick && x == liveProbeX && z == liveProbeZ) return liveInfo;
-            int y = layer == null ? minecraft.level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z) : layer;
+            int y = layer == null ? visibleSurfaceHeight(x, z) : layer;
             var biome = minecraft.level.getBiome(biomeProbe.set(x, y, z)).unwrapKey();
             liveProbeTick = tick;
             liveProbeX = x;
@@ -332,6 +336,19 @@ public final class WorldMapScreen extends Screen {
             else probing = task;
         }
         return savedInfo;
+    }
+
+    private int visibleSurfaceHeight(int x, int z) {
+        var level = minecraft.level;
+        int y = level.getHeight(Heightmap.Types.WORLD_SURFACE, x, z) - 1;
+        for (; y >= level.getMinY(); y--) {
+            var state = level.getBlockState(biomeProbe.set(x, y, z));
+            if (!state.getFluidState().isEmpty()) return y + 1;
+            if (state.getRenderShape() != RenderShape.MODEL) continue;
+            if (state.is(BlockTags.LEAVES) || state.blocksMotion() || state.is(Blocks.SNOW)
+                    || state.getBlock() instanceof SlabBlock) return y + 1;
+        }
+        return level.getMinY();
     }
 
     private void drawContent(GuiGraphics gui, Viewport v, float ui, float side, Marker hovered, Settings s) {
@@ -465,7 +482,8 @@ public final class WorldMapScreen extends Screen {
         if (panel == Panel.MARKER) {
             float w, h;
             if (contextMarker == null) {
-                w = renderer.textWidth(text("chunk_preview").getString(), 20 * ui);
+                int grid = WexSenseClient.config().active().worldMapPreviewGrid;
+                w = renderer.textWidth(text("chunk_preview", grid, grid).getString(), 20 * ui);
                 if (showsCurrentTerrain()) w = Math.max(w, renderer.textWidth(text("create_marker").getString(), 20 * ui));
                 w += 32 * ui;
                 h = (showsCurrentTerrain() ? 82 : 46) * ui;
@@ -480,7 +498,7 @@ public final class WorldMapScreen extends Screen {
             w = Math.min(v.width() - 12, w);
             return new Rect(Math.min(markerMenuX, v.width() - w - 6), Math.min(markerMenuY, v.height() - h - 6), w, h);
         }
-        float h = (panel == Panel.WORLDS ? 66 + Math.max(1, visibleWorlds(v)) * 55 : panel == Panel.COORDS ? 161 : 296) * ui;
+        float h = (panel == Panel.WORLDS ? 66 + Math.max(1, visibleWorlds(v)) * 55 : panel == Panel.COORDS ? 161 : 343) * ui;
         Tool tool = panel == Panel.WORLDS ? Tool.WORLDS : panel == Panel.COORDS ? Tool.COORDS : Tool.SETTINGS;
         Rect anchor = toolRect(v, tool);
         float left = anchor.x + anchor.w + 13 * ui;
@@ -488,6 +506,7 @@ public final class WorldMapScreen extends Screen {
         if (panel == Panel.WORLDS) width = Math.max(width, worldPanelWidth);
         if (panel == Panel.SETTINGS) {
             for (String key : SWITCH_KEYS) width = Math.max(width, renderer.textWidth(text("setting." + key).getString(), 20) + 90);
+            width = Math.max(width, renderer.textWidth(text("setting.preview_grid").getString(), 20) + 110);
         }
         float w = Math.min(width * ui, v.width() - left - 10 * ui);
         float top = panel == Panel.SETTINGS ? anchor.y : anchor.y + anchor.h - h;
@@ -527,6 +546,7 @@ public final class WorldMapScreen extends Screen {
                 setting(gui, row(box, ui, 2, 43), ui, mx, my, 2, s.worldMapPlayer);
                 setting(gui, row(box, ui, 3, 43), ui, mx, my, 3, s.worldMapTrail);
                 setting(gui, row(box, ui, 4, 43), ui, mx, my, 4, s.worldMapChunkGrid);
+                previewGrid(gui, row(box, ui, 5, 43), ui, mx, my, s.worldMapPreviewGrid);
             }
             case COORDS -> {
                 Rect input = row(box, ui, 0, 43);
@@ -570,8 +590,9 @@ public final class WorldMapScreen extends Screen {
         renderer.glassPlate(gui, box.x, box.y, box.w, box.h, 15 * ui, POPUP);
         if (mark == null) {
             boolean current = showsCurrentTerrain();
+            int grid = WexSenseClient.config().active().worldMapPreviewGrid;
             if (current) drawContextRow(gui, contextRow(box, ui, 0), ui, mx, my, text("create_marker"));
-            drawContextRow(gui, contextRow(box, ui, current ? 1 : 0), ui, mx, my, text("chunk_preview"));
+            drawContextRow(gui, contextRow(box, ui, current ? 1 : 0), ui, mx, my, text("chunk_preview", grid, grid));
             return;
         }
         Component unavailable = MarkerScreens.teleportUnavailable(minecraft, mark);
@@ -627,6 +648,37 @@ public final class WorldMapScreen extends Screen {
                 ARGB.srgbLerp(progress, SECONDARY, INK));
     }
 
+    private void previewGrid(GuiGraphics gui, Rect r, float ui, float mx, float my, int grid) {
+        renderer.glassPlate(gui, r.x, r.y, r.w, r.h, 11 * ui, r.has(mx, my) ? HOVER : PLATE);
+        if (r.has(mx, my) || previewGridDragging) gui.requestCursor(CursorTypes.POINTING_HAND);
+        float size = 20 * ui, inset = 11 * ui;
+        String value = grid + " × " + grid;
+        float valueWidth = renderer.textWidth(value, size);
+        String title = fit(text("setting.preview_grid").getString(), size, r.w - 3 * inset - valueWidth);
+        renderer.text(gui, title, r.x + inset, r.y + 4 * ui, size, INK);
+        renderer.text(gui, value, r.x + r.w - inset - valueWidth, r.y + 4 * ui, size, SELECTED);
+        Rect track = previewGridTrack(r, ui);
+        renderer.plate(gui, track.x, track.y, track.w, track.h, track.h * .5f, ACTIVE);
+        float progress = (grid - Settings.MIN_PREVIEW_GRID) / (float) (Settings.MAX_PREVIEW_GRID - Settings.MIN_PREVIEW_GRID);
+        float knob = 10 * ui, knobX = track.x + (track.w - knob) * progress;
+        renderer.plate(gui, knobX, track.y + (track.h - knob) * .5f, knob, knob, knob * .5f, INK);
+    }
+
+    private static Rect previewGridTrack(Rect r, float ui) {
+        return new Rect(r.x + 16 * ui, r.y + 32 * ui, r.w - 32 * ui, 3 * ui);
+    }
+
+    private void updatePreviewGrid(Viewport v, double x) {
+        float ui = ui(v);
+        Rect track = previewGridTrack(row(panelRect(v), ui, 5, 43), ui);
+        double progress = Math.clamp((x - track.x) / track.w, 0, 1);
+        int grid = Settings.MIN_PREVIEW_GRID + (int) Math.round(progress * (Settings.MAX_PREVIEW_GRID - Settings.MIN_PREVIEW_GRID));
+        var config = WexSenseClient.config();
+        if (config.active().worldMapPreviewGrid == grid) return;
+        config.active().worldMapPreviewGrid = grid;
+        config.saveSettings();
+    }
+
     @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         double x = event.x() * dpi(), y = event.y() * dpi();
         Viewport v = viewport();
@@ -642,7 +694,8 @@ public final class WorldMapScreen extends Screen {
                 int bx = floorBlock(v.worldX(x)), bz = floorBlock(v.worldZ(y));
                 Info info = showsCurrentTerrain() ? infoAt(bx, bz) : null;
                 Integer layer = terrainY();
-                int by = layer != null ? layer : info != null && info.y() != null ? info.y() : minecraft.player.getBlockY();
+                int by = layer != null ? layer : info != null && info.y() != null ? info.y()
+                        : Double.isFinite(cursorHeight) ? (int) Math.round(cursorHeight) : minecraft.player.getBlockY();
                 markerPosition = new BlockPos(bx, by, bz);
             }
             contextMarker = mark;
@@ -676,12 +729,23 @@ public final class WorldMapScreen extends Screen {
     @Override public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
         if (preview != null) {
             if (event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
-                double scale = dpi() / ui(viewport());
+                if (previewCursorWrapped) {
+                    previewCursorWrapped = false;
+                    return true;
+                }
+                int dpi = dpi();
+                double scale = dpi / ui(viewport());
                 var window = minecraft.getWindow();
                 boolean shift = InputConstants.isKeyDown(window, GLFW.GLFW_KEY_LEFT_SHIFT)
                         || InputConstants.isKeyDown(window, GLFW.GLFW_KEY_RIGHT_SHIFT);
-                preview.drag(dx * scale, dy * scale, shift);
+                if (preview.drag(dx * scale, dy * scale, shift)) {
+                    wrapPreviewCursor(event.x() * dpi, event.y() * dpi);
+                }
             }
+            return true;
+        }
+        if (previewGridDragging && event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+            updatePreviewGrid(viewport(), event.x() * dpi());
             return true;
         }
         if (!dragging) {
@@ -693,8 +757,21 @@ public final class WorldMapScreen extends Screen {
         return true;
     }
 
+    private void wrapPreviewCursor(double x, double y) {
+        var window = minecraft.getWindow();
+        double wrappedX = x <= 0 ? window.getWidth() - 2 : x >= window.getWidth() - 1 ? 1 : x;
+        double wrappedY = y <= 0 ? window.getHeight() - 2 : y >= window.getHeight() - 1 ? 1 : y;
+        if (wrappedX == x && wrappedY == y) return;
+        previewCursorWrapped = true;
+        GLFW.glfwSetCursorPos(window.handle(), wrappedX, wrappedY);
+    }
+
     @Override public boolean mouseReleased(MouseButtonEvent event) {
-        if (preview != null) { preview.release(); return true; }
+        if (preview != null) { previewCursorWrapped = false; preview.release(); return true; }
+        if (previewGridDragging) {
+            previewGridDragging = false;
+            return true;
+        }
         boolean wasDragging = dragging;
         dragging = false;
         return wasDragging || coordinates != null && coordinates.release();
@@ -785,7 +862,11 @@ public final class WorldMapScreen extends Screen {
                     }
                     s.worldMapTrail = enabled;
                 } else if (row(box, ui, 4, 43).has(x, y)) s.worldMapChunkGrid = !s.worldMapChunkGrid;
-                else return;
+                else if (row(box, ui, 5, 43).has(x, y)) {
+                    previewGridDragging = true;
+                    updatePreviewGrid(v, x);
+                    return;
+                } else return;
                 config.saveSettings();
             }
             case COORDS -> {
@@ -813,7 +894,9 @@ public final class WorldMapScreen extends Screen {
                 minecraft.setScreen(MarkerScreens.createAt(this, markerPosition));
             } else if (contextRow(box, ui, current ? 1 : 0).has(x, y)) {
                 int chunkX = markerPosition.getX() >> 4, chunkZ = markerPosition.getZ() >> 4;
-                preview = new ChunkPreviewPanel(chunkX, chunkZ, WexSenseClient.terrain().previewChunks(source, chunkX, chunkZ));
+                int grid = WexSenseClient.config().active().worldMapPreviewGrid;
+                preview = new ChunkPreviewPanel(chunkX, chunkZ, minecraft.player.getBlockY(), grid,
+                        WexSenseClient.terrain().previewChunks(source, chunkX, chunkZ, grid));
                 setPanel(Panel.NONE);
             }
             return;
@@ -983,6 +1066,7 @@ public final class WorldMapScreen extends Screen {
         if (preview == null) return;
         preview.close();
         preview = null;
+        previewCursorWrapped = false;
     }
 
     @Override public void removed() {

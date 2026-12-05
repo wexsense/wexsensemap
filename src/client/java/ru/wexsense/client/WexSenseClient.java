@@ -224,7 +224,8 @@ public final class WexSenseClient implements ClientModInitializer {
 
     public static int newWaypointColor() {
         var random = ThreadLocalRandom.current();
-        return java.awt.Color.HSBtoRGB(random.nextFloat(), random.nextFloat(), random.nextFloat()) & 0xffffff;
+        return java.awt.Color.HSBtoRGB(random.nextFloat(), random.nextFloat(.5f, .8f),
+                random.nextFloat(.75f, .95f)) & 0xffffff;
     }
 
     private static void syncWorld(Minecraft client) {

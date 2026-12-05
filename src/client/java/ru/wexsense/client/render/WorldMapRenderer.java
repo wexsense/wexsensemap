@@ -378,6 +378,12 @@ public final class WorldMapRenderer implements AutoCloseable {
                 glassBackdrop(x, y, width, height, captionGlass, captionSamples++));
     }
 
+    public void previewGlassPlate(GuiGraphics gui, float x, float y, float width, float height, float radius, int tint,
+                                  ChunkPreviewRenderer preview) {
+        var backdrop = preview == null || !WexSenseClient.config().active().blur ? null : preview.glassBackdrop();
+        HudBadge.liquidGlass(gui, x, y, width, height, radius, tint, 100, backdrop);
+    }
+
     public void plate(GuiGraphics gui, float x, float y, float width, float height, float radius, int color) {
         HudBadge.plate(gui, x, y, width, height, radius, color);
     }

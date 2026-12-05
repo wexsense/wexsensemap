@@ -329,7 +329,8 @@ public final class MinimapHud implements AutoCloseable {
                 gui.nextStratum();
                 mapDistanceScene.beginFrame();
                 HudText.drawDistance(gui, client, markers.distance(hover.index, client.player.getPosition(delta)),
-                        hover.x, top, markerScale, settings.markerDistanceOpacity, settings.blur && !preview ? mapDistanceScene : null,
+                        markers.fixedName(hover.index), hover.x, top, markerScale, settings.markerDistanceOpacity,
+                        settings.blur && !preview ? mapDistanceScene : null,
                         waypointGlass == null ? null : waypointGlass.clipped(clip));
             }
         } finally {

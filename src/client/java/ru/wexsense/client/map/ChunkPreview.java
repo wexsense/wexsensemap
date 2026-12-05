@@ -12,10 +12,17 @@ import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 
 /** One continuous volume centered on the chunk selected on the map. */
-public record ChunkPreview(int minY, int height, int loadedChunks, int surfaceChunks, int[] colors) {
+public record ChunkPreview(int minY, int height, int loadedChunks, int surfaceChunks, int grid, int[] colors) {
     public static final int GRID = 3, CHUNK_SIDE = 16, SIDE = GRID * CHUNK_SIDE, LAYER = SIDE * SIDE;
     static final int CHUNK_LAYER = CHUNK_SIDE * CHUNK_SIDE;
     static final int MAX_HEIGHT = 4096;
+
+    public ChunkPreview(int minY, int height, int loadedChunks, int surfaceChunks, int[] colors) {
+        this(minY, height, loadedChunks, surfaceChunks, GRID, colors);
+    }
+
+    public int side() { return grid * CHUNK_SIDE; }
+    public int layer() { return side() * side(); }
 
     record Volume(int minY, int[] colors, boolean surfaceOnly) {
         int height() { return colors.length / CHUNK_LAYER; }
@@ -33,7 +40,9 @@ public record ChunkPreview(int minY, int height, int loadedChunks, int surfaceCh
         }
     }
 
-    static ChunkPreview join(Volume[] volumes) {
+    static ChunkPreview join(Volume[] volumes) { return join(volumes, GRID); }
+
+    static ChunkPreview join(Volume[] volumes, int grid) {
         int available = 0, surfaceOnly = 0, bottom = Integer.MAX_VALUE, top = Integer.MIN_VALUE;
         for (Volume volume : volumes) {
             if (volume == null) continue;
@@ -51,19 +60,20 @@ public record ChunkPreview(int minY, int height, int loadedChunks, int surfaceCh
                 top = Math.max(top, unknownY + 1);
             }
         }
-        if (top <= bottom) return new ChunkPreview(0, 0, available, surfaceOnly, new int[0]);
-        int[] colors = new int[(top - bottom) * LAYER];
+        if (top <= bottom) return new ChunkPreview(0, 0, available, surfaceOnly, grid, new int[0]);
+        int side = grid * CHUNK_SIDE, layer = side * side;
+        int[] colors = new int[(top - bottom) * layer];
         for (int i = 0; i < volumes.length; i++) {
             Volume volume = volumes[i];
             if (volume == null) continue;
             int offsetY = (volume.minY == TileCache.UNKNOWN_Y ? unknownY : volume.minY) - bottom;
-            int offsetX = i % GRID * CHUNK_SIDE, offsetZ = i / GRID * CHUNK_SIDE;
+            int offsetX = i % grid * CHUNK_SIDE, offsetZ = i / grid * CHUNK_SIDE;
             for (int y = 0; y < volume.height(); y++) for (int z = 0; z < CHUNK_SIDE; z++) {
                 System.arraycopy(volume.colors, y * CHUNK_LAYER + z * CHUNK_SIDE,
-                        colors, (y + offsetY) * LAYER + (z + offsetZ) * SIDE + offsetX, CHUNK_SIDE);
+                        colors, (y + offsetY) * layer + (z + offsetZ) * side + offsetX, CHUNK_SIDE);
             }
         }
-        return new ChunkPreview(bottom, top - bottom, available, surfaceOnly, colors);
+        return new ChunkPreview(bottom, top - bottom, available, surfaceOnly, grid, colors);
     }
 
     public static final class Capture {
@@ -72,14 +82,18 @@ public record ChunkPreview(int minY, int height, int loadedChunks, int surfaceCh
         private final TerrainTextureColors palette;
         private final LevelChunk[] chunks;
         private final CompletableFuture<Volume[]> archived;
-        private final Volume[] live = new Volume[GRID * GRID];
+        private final Volume[] live;
+        private final int grid;
         private int tile;
         private Sampler sampler;
 
-        Capture(ClientLevel level, TerrainTextureColors palette, LevelChunk[] chunks, CompletableFuture<Volume[]> archived) {
+        Capture(ClientLevel level, TerrainTextureColors palette, LevelChunk[] chunks, int grid,
+                CompletableFuture<Volume[]> archived) {
             this.level = level;
             this.palette = palette;
             this.chunks = chunks;
+            this.grid = grid;
+            this.live = new Volume[grid * grid];
             this.archived = archived;
         }
 
@@ -103,7 +117,7 @@ public record ChunkPreview(int minY, int height, int loadedChunks, int surfaceCh
                 Volume[] saved = archived.getNow(null);
                 for (int i = 0; i < live.length; i++) if (live[i] == null) live[i] = saved[i];
             }
-            return join(live);
+            return join(live, grid);
         }
 
         public void cancel() { archived.cancel(false); }

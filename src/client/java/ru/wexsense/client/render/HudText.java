@@ -113,11 +113,14 @@ public final class HudText {
 
     private record RadarText(String text, float advance) { }
 
-    static void drawDistance(GuiGraphics gui, Minecraft client, double distance, float centerX, float top, float scale,
-                             int opacity, BadgeScene capture, HudBadge.Glass terrain) {
+    static void drawDistance(GuiGraphics gui, Minecraft client, double distance, String name, float centerX, float top,
+                             float scale, int opacity, BadgeScene capture, HudBadge.Glass terrain) {
         if (opacity == 0) return;
         var font = client.font;
-        String text = Component.translatable("wexsensemap.hud.distance", Math.round(distance)).getString();
+        String range = Component.translatable("wexsensemap.hud.distance", Math.round(distance)).getString();
+        String caption = name == null ? null : HudMarkers.plainCaption(name);
+        String text = caption == null || caption.codePointCount(0, caption.length()) <= 1
+                ? range : caption + " - " + range;
         var label = measure(font, text, 12 * scale);
         float width = label.width + 12 * scale, height = 20 * scale;
         float left = Math.clamp(centerX - width * .5f, 0, Math.max(0, client.getWindow().getWidth() - width));

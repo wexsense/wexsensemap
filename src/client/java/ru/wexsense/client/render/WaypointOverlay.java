@@ -146,7 +146,7 @@ final class WaypointOverlay implements AutoCloseable {
         if (hovered >= 0 && settings.markerDistanceOpacity > 0) {
             Target target = candidates.get(hovered);
             gui.nextStratum();
-            HudText.drawDistance(gui, client, Math.sqrt(target.distanceSquared), target.x,
+            HudText.drawDistance(gui, client, Math.sqrt(target.distanceSquared), target.name, target.x,
                     target.y - half - 22 * scale, scale, settings.markerDistanceOpacity, capture, null);
         }
     }
