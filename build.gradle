@@ -3,6 +3,23 @@ plugins {
 	id 'maven-publish'
 }
 
+def targetMinecraft = providers.gradleProperty('target_minecraft_version')
+def minecraftVersion = targetMinecraft.getOrElse(project.minecraft_version)
+def minecraftDependency = minecraftVersion
+def fabricApiVersion = project.fabric_api_version
+def fabricApiDependency = ">=${fabricApiVersion.split('\\+', 2)[0]}"
+def minecraftSeries = minecraftVersion.tokenize('.').take(2).join('.')
+def compatibilitySources = [
+	'26.1': ['26.1-26.2', '26.1'],
+	'26.2': ['26.1-26.2', '26.2-26.3', '26.2']
+].getOrDefault(minecraftSeries, ['26.2-26.3', '26.3'])
+
+version = providers.gradleProperty('version').getOrElse("${mod_version}-${minecraftVersion}")
+
+if (targetMinecraft.isPresent()) {
+	layout.buildDirectory.set(layout.projectDirectory.dir("build/targets/${minecraftVersion}"))
+}
+
 repositories {
 	maven {
 		name = 'TerraformersMC'
@@ -24,23 +41,34 @@ loom {
 
 dependencies {
 	// To change the versions see the gradle.properties file
-	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+	minecraft "com.mojang:minecraft:${minecraftVersion}"
 	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
 
 	// Fabric API. This is technically optional, but you probably want it anyway.
-	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+	implementation "net.fabricmc.fabric-api:fabric-api:${fabricApiVersion}"
 	clientCompileOnly('com.terraformersmc:modmenu:21.0.2') { transitive = false }
+}
+
+compatibilitySources.each { variant ->
+	sourceSets.client.java.srcDir("src/compat/${variant}/client/java")
+	sourceSets.client.resources.srcDir("src/compat/${variant}/client/resources")
+}
+
+if (targetMinecraft.isPresent()) {
+	loom.runConfigs.named('client') {
+		runDirectory.set(layout.buildDirectory.dir('run/client'))
+	}
 }
 
 processResources {
 	from('THIRD_PARTY_NOTICES.md') {
 		into 'META-INF'
 	}
-	def version = project.version
-	inputs.property "version", version
+	def modMetadata = [version: project.version, minecraft: minecraftDependency, fabricApi: fabricApiDependency]
+	inputs.properties modMetadata
 
 	filesMatching("fabric.mod.json") {
-		expand "version": version
+		expand modMetadata
 	}
 }
 

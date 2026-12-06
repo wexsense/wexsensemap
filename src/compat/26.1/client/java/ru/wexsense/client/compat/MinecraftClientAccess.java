@@ -1,0 +1,22 @@
+package ru.wexsense.client.compat;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.level.block.state.BlockState;
+
+public final class MinecraftClientAccess {
+    private MinecraftClientAccess() { }
+
+    public static Screen screen(Minecraft client) {
+        return client.screen;
+    }
+
+    public static void showOverlay(Minecraft client, Component message) {
+        client.gui.setOverlayMessage(message, false);
+    }
+
+    public static boolean blocksMotion(BlockState state) {
+        return state.blocksMotion();
+    }
+}

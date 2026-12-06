@@ -13,6 +13,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
+import ru.wexsense.client.compat.MinecraftClientAccess;
 import ru.wexsense.client.config.ConfigStore;
 import ru.wexsense.client.config.ConfigStore.DeathMark;
 import ru.wexsense.client.config.ConfigStore.Marker;
@@ -66,7 +67,7 @@ public final class Navigation {
             settings.worldMapTrail = enabled;
             store.saveSettings();
         }
-        client.gui.hud.setOverlayMessage(text(message), false);
+        MinecraftClientAccess.showOverlay(client, text(message));
         refreshTarget(client.player.position(), settings);
     }
 
@@ -117,7 +118,7 @@ public final class Navigation {
         world = scope;
         dimension = currentDimension;
         if (!settings.worldMapTrail && trail.active()) resetTrail();
-        if (client.gui.screen() instanceof LevelLoadingScreen) return;
+        if (MinecraftClientAccess.screen(client) instanceof LevelLoadingScreen) return;
 
         if (previousPosition != null && (player != previousPlayer || previousPosition.distanceToSqr(position) > 24 * 24)) {
             resetTrail();

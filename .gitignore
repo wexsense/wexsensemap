@@ -37,6 +37,7 @@ bin/
 /crash-reports/
 /src/test/
 /src/gametest/
+/src/compat/*/gametest/
 
 # java
 
